@@ -14,7 +14,6 @@ import {
   VegType,
 } from '@twiggy/shared';
 import { CommerceError } from './errors.js';
-import { eventBus } from './event-bus.js';
 
 export interface CartItemView {
   id: string;
@@ -398,12 +397,6 @@ export class CartService {
     });
 
     const updated = await this.viewCart(userId);
-    eventBus.emitDomainEvent({
-      type: 'cart_updated',
-      userId,
-      payload: { cart: updated },
-      timestamp: new Date().toISOString(),
-    });
     return updated;
   }
 
@@ -466,12 +459,6 @@ export class CartService {
     });
 
     const updated = await this.viewCart(userId);
-    eventBus.emitDomainEvent({
-      type: 'cart_updated',
-      userId,
-      payload: { cart: updated },
-      timestamp: new Date().toISOString(),
-    });
     return updated;
   }
 
@@ -502,12 +489,6 @@ export class CartService {
     });
 
     const updated = await this.viewCart(userId);
-    eventBus.emitDomainEvent({
-      type: 'cart_updated',
-      userId,
-      payload: { cart: updated },
-      timestamp: new Date().toISOString(),
-    });
     return updated;
   }
 
@@ -527,12 +508,6 @@ export class CartService {
     });
 
     const updated = await this.viewCart(userId);
-    eventBus.emitDomainEvent({
-      type: 'cart_updated',
-      userId,
-      payload: { cart: updated },
-      timestamp: new Date().toISOString(),
-    });
     return updated;
   }
 }

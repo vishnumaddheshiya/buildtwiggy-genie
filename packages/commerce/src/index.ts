@@ -1,5 +1,4 @@
 export * from './errors.js';
-export * from './event-bus.js';
 export * from './auth.service.js';
 export * from './restaurant.service.js';
 export * from './cart.service.js';

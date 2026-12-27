@@ -48,10 +48,8 @@ export function createApp(db: PrismaClient): Express {
       auth_mode: 'opaque-bearer-session',
       mcp_endpoint: '/mcp',
       mcp_tools: MCP_TOOL_NAMES,
-      llm_provider: process.env.LLM_PROVIDER || 'gemini',
-      llm_configured: Boolean(
-        process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY
-      ),
+      llm_provider: 'claude',
+      llm_configured: Boolean(process.env.ANTHROPIC_API_KEY),
       timestamp: new Date().toISOString(),
     });
   });

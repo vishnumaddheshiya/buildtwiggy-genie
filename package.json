@@ -13,7 +13,6 @@
     "build:backend": "npm run build -w @twiggy/shared -w @twiggy/validation -w @twiggy/database -w @twiggy/commerce -w @twiggy/mcp -w @twiggy/agent -w @twiggy/api",
     "build:web": "npm run build -w @twiggy/web",
     "dev:api": "npm run dev -w @twiggy/api",
-    "dev:mcp": "npm run dev -w @twiggy/mcp",
     "dev:web": "npm run dev -w @twiggy/web",
     "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
     "prisma:migrate": "prisma migrate dev --schema=prisma/schema.prisma",

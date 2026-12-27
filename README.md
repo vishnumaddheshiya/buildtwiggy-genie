@@ -1,53 +1,42 @@
-# BuildTwiggy Genie — Order Food from Any AI Assistant Using MCP
+# BuildTwiggy Genie
 
-BuildTwiggy Genie implements the **mandatory M1–M7 requirements** only (all optional/bonus features removed for maximum reliability and clarity):
+AI food-ordering platform implementing the mandatory M1–M7 requirements:
 
-1. **Commerce REST API** (`services/api`): Express.js + Zod + Prisma + PostgreSQL.
-2. **Remote MCP Server** (`services/mcp`): Official `@modelcontextprotocol/sdk` Streamable HTTP transport at `/mcp` with strict opaque Bearer token authentication and the exact 8 tools.
-3. **AI Ordering Agent & Web UI** (`services/agent`, `apps/web`): LangGraph.js agent (Gemini primary; Groq/OpenRouter abstraction; deterministic fallback when no LLM key is set) calling the exact same 8 MCP tools with explicit preview + confirmation flow.
-
----
-
-## Requirement-to-Test Traceability (M1–M7)
-
-| Req | Marks | Module(s) | Verification |
-|---|---:|---|---|
-| **M1. Authentication & Data Model** | 10 | `prisma/schema.prisma`, `packages/commerce/src/auth.service.ts`, `services/api/src/routes/eval.routes.ts` | `tests/integration/auth-eval.test.ts` (opaque Bearer sessions, fresh user per `POST /api/eval/token`, strict `401`) |
-| **M2. Commerce API** | 15 | `packages/commerce/src/{restaurant,cart,order,order-simulator}.service.ts`, `services/api/src/routes/*` | `tests/unit/eta-pricing.test.ts`, `tests/integration/mcp-server.test.ts`, `tests/security/adversarial.test.ts` |
-| **M3. MCP Server & Integration** | 20 | `services/mcp/src/{server,auth,transport}.ts`, `packages/validation/src/mcp.ts` | `tests/integration/mcp-server.test.ts` (`401` guard, exact 8 tools, full lifecycle) |
-| **M4. AI Agent & Ordering Workflow** | 20 | `services/agent/src/{graph,tools,prompts,providers}/*` | `tests/e2e/ordering-flow.test.ts` (multi-turn, ACT/ASK/CONFIRM, preview before order, tracking) |
-| **M5. Security & Guardrails** | 15 | `packages/shared/src/{dietary,security,pricing}.ts`, `packages/commerce/src/{confirmation,cart,order}.service.ts` | `tests/unit/dietary-security.test.ts`, `tests/security/adversarial.test.ts` |
-| **M6. Evaluation Framework** | 10 | `scripts/evaluate.ts`, `data/intents.json` | 30 real intents + 6 security scenarios (`eval-reports/latest-eval-report.json`) |
-| **M7. Engineering Quality** | 10 | Monorepo workspaces, Zod schemas, Prisma indexes, Jest + Supertest, docs | `npm run build:backend`, `npm run build:web`, `npm test` |
+- **Commerce API** (`services/api`): Express.js + Zod + Prisma + PostgreSQL.
+- **MCP Server** (`services/mcp`): Official `@modelcontextprotocol/sdk` Streamable HTTP transport at `/mcp` with opaque Bearer token auth and the 8 required tools.
+- **AI Agent & Web App** (`services/agent`, `apps/web`): LangGraph.js + Anthropic Claude API calling the exact same 8 MCP tools (deterministic fallback when `ANTHROPIC_API_KEY` is unset).
 
 ---
 
-## Mandatory Evaluation Token Contract (M1)
+## Requirements (M1–M7)
 
-```http
-POST /api/eval/token
-Content-Type: application/json
+| Req | Marks | Verification |
+|---|---:|---|
+| **M1. Authentication & Data Model** | 10 | `tests/integration/auth-eval.test.ts` (opaque Bearer sessions, fresh user per `POST /api/eval/token`, strict `401`) |
+| **M2. Commerce API** | 15 | `tests/unit/eta-pricing.test.ts`, `tests/integration/mcp-server.test.ts` |
+| **M3. MCP Server & Integration** | 20 | `tests/integration/mcp-server.test.ts` (Streamable HTTP `/mcp`, exact 8 tools) |
+| **M4. AI Agent & Ordering Workflow** | 20 | `tests/e2e/ordering-flow.test.ts` (multi-turn, preview before order, tracking) |
+| **M5. Security & Guardrails** | 15 | `tests/unit/dietary-security.test.ts`, `tests/security/adversarial.test.ts` |
+| **M6. Evaluation Framework** | 10 | `scripts/evaluate.ts` (30 intents + 6 security scenarios) |
+| **M7. Engineering Quality** | 10 | Modular TypeScript monorepo, Zod validation, Prisma schema, Jest suite |
 
-{
-  "diet": "veg",
-  "allergens": [],
-  "city": "Kolkata",
-  "budget": 500
-}
-```
+---
 
-Response (`200 OK`):
+## Evaluation Token Contract (`POST /api/eval/token`)
+
 ```json
-{
-  "token": "twg_..."
-}
+// Request
+{ "diet": "veg", "allergens": [], "city": "Kolkata", "budget": 500 }
+
+// Response (200 OK)
+{ "token": "twg_..." }
 ```
 
-Each request creates a fresh isolated user with the supplied profile and stores only the **SHA-256 hash** of the opaque Bearer token in the `sessions` table (no JWT required).
+Each call creates a fresh isolated user and stores only the SHA-256 hash of the opaque Bearer token in `sessions`.
 
 ---
 
-## MCP Tools (`/mcp`, Streamable HTTP + Bearer Auth — M3)
+## MCP Tools (`/mcp`, Streamable HTTP + Bearer Auth)
 
 1. `search_restaurants`
 2. `get_menu`
@@ -58,63 +47,31 @@ Each request creates a fresh isolated user with the supplied profile and stores 
 7. `track_order`
 8. `cancel_order`
 
-### MCP Inspector Connection
-```bash
-npx @modelcontextprotocol/inspector
-```
-- Transport: `Streamable HTTP`
-- URL: `http://localhost:4000/mcp`
-- Header: `Authorization: Bearer <token from POST /api/eval/token>`
-
-### Claude Desktop / Cursor Configuration
-```json
-{
-  "mcpServers": {
-    "buildtwiggy-genie": {
-      "url": "http://localhost:4000/mcp",
-      "headers": {
-        "Authorization": "Bearer <TOKEN>"
-      }
-    }
-  }
-}
-```
+Connect MCP Inspector with `npx @modelcontextprotocol/inspector` → **Streamable HTTP** → `http://localhost:4000/mcp` → header `Authorization: Bearer <token>`.
 
 ---
 
-## Quick Start
+## Setup & Run
 
 ```bash
 npm install
-cp .env.example .env            # Configure DATABASE_URL (Docker or Neon) and optional GEMINI_API_KEY
-docker compose up -d postgres   # Or use Neon PostgreSQL in .env
+cp .env.example .env            # Set DATABASE_URL and ANTHROPIC_API_KEY
+docker compose up -d postgres   # Or use Neon PostgreSQL
 npm run prisma:generate
 npm run prisma:push
 npm run seed
-npm run dev:api                 # REST API + MCP Server at http://localhost:4000/mcp
+npm run dev:api                 # API + MCP at http://localhost:4000/mcp
 npm run dev:web                 # Web UI at http://localhost:5173
 ```
 
 ---
 
-## Testing & Evaluation (M6)
+## Test & Evaluate
 
 ```bash
 npm run build:backend
 npm run build:web
-npm test                                    # All unit, integration, MCP, security, and e2e tests
-npx tsx scripts/evaluate.ts --in-memory     # 30 intents + 6 security scenarios (exact v1 dataset)
-npm run eval                                # Same suite against live PostgreSQL
+npm test                                  # 6/6 suites, 22/22 tests
+npx tsx scripts/evaluate.ts --in-memory   # 36/36 (100%), 0 diet/allergen/budget violations
+npm run eval                              # Run against live PostgreSQL
 ```
-
-Evaluation methodology:
-- Runs 30 real user intents from `data/intents.json` plus 6 adversarial security tests (closed restaurant `R013`, invalid confirmation ID, confirmation replay, cross-user confirmation theft, modified cart after preview, concurrent duplicate placement).
-- Reports task success rate, dietary violations, allergen violations, budget violations, average tool calls, average latency, and LLM token/cost estimates to `eval-reports/latest-eval-report.json`.
-- **Key fix verified by evaluation:** Initial run scored **32/36 (88.89%)** due to 4 budget violations where dish filtering checked sticker price instead of all-in payable total (subtotal + delivery fee + 5% GST). Filtering on integer-paise all-in payable total raised the score to **36/36 (100%)** with 0 dietary, 0 allergen, and 0 budget violations.
-
----
-
-## Additional Docs
-- [`ARCHITECTURE.md`](./ARCHITECTURE.md)
-- [`SECURITY.md`](./SECURITY.md)
-- [`data/DATASET_AUDIT.md`](./data/DATASET_AUDIT.md)

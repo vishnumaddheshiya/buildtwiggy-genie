@@ -16,7 +16,6 @@ import {
   VegType,
 } from '@twiggy/shared';
 import { CommerceError } from './errors.js';
-import { eventBus } from './event-bus.js';
 
 export interface OrderDTO {
   order_id: string;
@@ -302,22 +301,7 @@ export class OrderService {
       return order;
     });
 
-    const dto = this.mapOrder(createdOrder);
-
-    eventBus.emitDomainEvent({
-      type: 'order_status',
-      userId,
-      payload: { order: dto },
-      timestamp: new Date().toISOString(),
-    });
-    eventBus.emitDomainEvent({
-      type: 'cart_updated',
-      userId,
-      payload: { cleared: true },
-      timestamp: new Date().toISOString(),
-    });
-
-    return dto;
+    return this.mapOrder(createdOrder);
   }
 
   async trackOrder(userId: string, orderId: string): Promise<OrderDTO> {
@@ -374,14 +358,7 @@ export class OrderService {
       include: { restaurant: true, items: true },
     });
 
-    const dto = this.mapOrder(updated);
-    eventBus.emitDomainEvent({
-      type: 'order_status',
-      userId,
-      payload: { order: dto },
-      timestamp: new Date().toISOString(),
-    });
-    return dto;
+    return this.mapOrder(updated);
   }
 
   mapOrder(order: {
