@@ -1,0 +1,27 @@
+{
+  "name": "@twiggy/agent",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@langchain/core": "^0.3.42",
+    "@langchain/langgraph": "^0.2.53",
+    "@modelcontextprotocol/sdk": "^1.11.0",
+    "@twiggy/commerce": "*",
+    "@twiggy/database": "*",
+    "@twiggy/mcp": "*",
+    "@twiggy/shared": "*",
+    "@twiggy/validation": "*",
+    "zod": "^3.24.2"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

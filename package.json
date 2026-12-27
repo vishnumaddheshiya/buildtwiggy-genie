@@ -1,0 +1,51 @@
+{
+  "name": "buildtwiggy-genie",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BuildTwiggy Genie — AI-powered food ordering ecosystem with Commerce API, MCP Streamable HTTP Server, LangGraph.js Agent, and React UI",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "build:backend": "npm run build -w @twiggy/shared -w @twiggy/validation -w @twiggy/database -w @twiggy/commerce -w @twiggy/mcp -w @twiggy/agent -w @twiggy/api",
+    "build:web": "npm run build -w @twiggy/web",
+    "dev:api": "npm run dev -w @twiggy/api",
+    "dev:mcp": "npm run dev -w @twiggy/mcp",
+    "dev:web": "npm run dev -w @twiggy/web",
+    "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
+    "prisma:migrate": "prisma migrate dev --schema=prisma/schema.prisma",
+    "prisma:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
+    "prisma:push": "prisma db push --schema=prisma/schema.prisma",
+    "seed": "tsx scripts/seed.ts",
+    "audit:dataset": "tsx scripts/audit-dataset.ts",
+    "eval": "tsx scripts/evaluate.ts",
+    "test": "jest --runInBand",
+    "test:unit": "jest --runInBand tests/unit",
+    "test:integration": "jest --runInBand tests/integration",
+    "test:security": "jest --runInBand tests/security",
+    "test:e2e": "jest --runInBand tests/e2e",
+    "typecheck": "tsc -b packages/shared packages/validation packages/database packages/commerce services/mcp services/agent services/api"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.5.0",
+    "dotenv": "^16.4.7",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.13.10",
+    "@types/supertest": "^6.0.2",
+    "jest": "^29.7.0",
+    "prisma": "^6.5.0",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.2.6",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

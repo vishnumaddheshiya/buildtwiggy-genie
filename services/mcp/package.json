@@ -1,0 +1,33 @@
+{
+  "name": "@twiggy/mcp",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.11.0",
+    "@twiggy/commerce": "*",
+    "@twiggy/database": "*",
+    "@twiggy/shared": "*",
+    "@twiggy/validation": "*",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "tsx watch src/standalone.ts",
+    "start": "node dist/standalone.js"
+  }
+}

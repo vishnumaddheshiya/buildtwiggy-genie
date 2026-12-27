@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/validation" },
+    { "path": "../../packages/database" },
+    { "path": "../../packages/commerce" },
+    { "path": "../mcp" }
+  ],
+  "include": ["src/**/*"]
+}
