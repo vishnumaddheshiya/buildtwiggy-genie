@@ -1,13 +1,41 @@
+# Dependencies
 node_modules/
+.pnp/
+.pnp.js
+
+# Build & TypeScript outputs
 dist/
 build/
+out/
+.vite/
+.turbo/
+.cache/
+*.tsbuildinfo
+
+# Environment & secrets (NEVER commit)
 .env
 .env.local
 .env.*.local
+*.pem
+*.key
+
+# Testing & evaluation artifacts
+coverage/
+eval-reports/
+
+# Logs & temp
 *.log
 npm-debug.log*
-coverage/
-.DS_Store
-eval-reports/
-*.tsbuildinfo
+yarn-error.log*
+pnpm-debug.log*
+tmp/
+
+# Deployment & tooling
 .vercel/
+.prisma/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
