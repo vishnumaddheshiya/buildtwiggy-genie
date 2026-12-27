@@ -20,6 +20,7 @@ import { AuthScreen } from './components/AuthModal';
 import { DishCard, RestaurantChip } from './components/DishCard';
 import { GroupOrderModal } from './components/GroupOrderModal';
 import { LiveCart } from './components/LiveCart';
+import { MarkdownMessage } from './components/MarkdownMessage';
 import { OrderTrackingCard } from './components/OrderTrackingCard';
 import { ProfileModal } from './components/ProfileModal';
 import { ToolTracePanel } from './components/ToolTrace';
@@ -38,19 +39,6 @@ import {
   ToolTrace,
   UserProfile,
 } from './types';
-
-function renderBoldText(text: string): React.ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, i) =>
-    part.startsWith('**') && part.endsWith('**') ? (
-      <strong key={i} className="font-semibold text-ink">
-        {part.slice(2, -2)}
-      </strong>
-    ) : (
-      <React.Fragment key={i}>{part}</React.Fragment>
-    )
-  );
-}
 
 const SUGGESTED_PROMPTS = [
   'Order something spicy under ₹300 that arrives in 30 minutes',
@@ -641,14 +629,14 @@ export default function App() {
                       <ToolTracePanel traces={m.traces} />
                     )}
                     <div
-                      className={`rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-line ${
+                      className={`rounded-2xl px-4 py-3 text-sm ${
                         m.role === 'user'
                           ? 'bg-ink text-white'
                           : 'border border-ink/10 bg-white text-ink shadow-card'
                       }`}
                     >
                       {m.role === 'assistant' && m.actionCategory && (
-                        <div className="mb-1.5 flex items-center gap-2">
+                        <div className="mb-2 flex items-center gap-2">
                           <Badge
                             variant={
                               m.actionCategory === 'CONFIRM'
@@ -665,7 +653,10 @@ export default function App() {
                           )}
                         </div>
                       )}
-                      {renderBoldText(m.content || (streaming ? 'Thinking…' : ''))}
+                      <MarkdownMessage
+                        content={m.content || (streaming ? 'Thinking…' : '')}
+                        isUser={m.role === 'user'}
+                      />
 
                       {m.role === 'assistant' &&
                         preview &&
