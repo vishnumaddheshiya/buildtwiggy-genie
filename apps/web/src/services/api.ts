@@ -133,6 +133,35 @@ export const api = {
       messages: { id: string; role: string; content: string; metadata?: Record<string, unknown>; created_at: string }[];
     }>(`/api/conversations/${encodeURIComponent(id)}`),
 
+  getSuggestionContext: () =>
+    apiFetch<{
+      city: string;
+      meal_window: string;
+      weather: { source: string; temperature_c: number | null; condition: string | null; is_rainy: boolean };
+      suggested_cuisines: string[];
+      suggestion_hint: string;
+    }>('/api/suggestions/context'),
+
+  getUsualOrder: () => apiFetch<{ order: OrderData | null }>('/api/orders/usual'),
+
+  createGroupOrder: (restaurant_id: string, title?: string) =>
+    apiFetch<{ share_code: string; title: string; restaurant: { name: string } }>('/api/group-orders', {
+      method: 'POST',
+      body: JSON.stringify({ restaurant_id, title }),
+    }),
+
+  getGroupOrder: (shareCode: string) =>
+    apiFetch<{
+      share_code: string;
+      title: string;
+      status: string;
+      subtotal: number;
+      restaurant: { id: string; name: string; city: string };
+      items: { id: string; participant: string; dish_name: string; quantity: number; line_total: number }[];
+    }>(`/api/group-orders/${encodeURIComponent(shareCode)}`),
+
+  eventsUrl: (token: string) => `${API_BASE}/api/events?token=${encodeURIComponent(token)}`,
+
   async streamChat(
     message: string,
     conversationId: string | undefined,

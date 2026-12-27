@@ -4,7 +4,7 @@ services:
     container_name: twiggy-genie-postgres
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: twiggy_genie
     ports:
       - '5432:5432'
@@ -25,11 +25,11 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/twiggy_genie?schema=public
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/twiggy_genie?schema=public
       API_PORT: 4000
       ORDER_STAGE_INTERVAL_MS: 15000
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-3-5-sonnet-20241022}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-sonnet-5-6}
     ports:
       - '4000:4000'
     command: >

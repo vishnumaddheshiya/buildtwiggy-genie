@@ -1,14 +1,19 @@
 import { PrismaClient } from '@twiggy/database';
 import { ORDER_LIFECYCLE, OrderStatus } from '@twiggy/shared';
+import { eventBus } from './event-bus.js';
+import { OrderService } from './order.service.js';
 
 export class OrderSimulator {
   private timer: NodeJS.Timeout | null = null;
   private isTicking = false;
+  private readonly orderService: OrderService;
 
   constructor(
     private readonly db: PrismaClient,
     private readonly stageIntervalMs = Number(process.env.ORDER_STAGE_INTERVAL_MS || 15000)
-  ) {}
+  ) {
+    this.orderService = new OrderService(db);
+  }
 
   start(): void {
     if (this.timer) return;
@@ -53,6 +58,18 @@ export class OrderSimulator {
 
         if (result.count === 1) {
           advanced++;
+          const full = await this.db.order.findUnique({
+            where: { id: order.id },
+            include: { restaurant: true, items: true },
+          });
+          if (full) {
+            eventBus.emitDomainEvent({
+              type: 'order_status',
+              userId: full.userId,
+              payload: { order: this.orderService.mapOrder(full) },
+              timestamp: now.toISOString(),
+            });
+          }
         }
       }
     } catch (err) {

@@ -73,7 +73,7 @@ export interface ToolTraceEvent {
 }
 
 export interface DomainEvent {
-  type: 'order_status' | 'cart_updated' | 'tool_trace';
+  type: 'order_status' | 'cart_updated' | 'group_order_updated';
   userId: string;
   payload: Record<string, unknown>;
   timestamp: string;

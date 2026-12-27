@@ -36,6 +36,13 @@ enum MessageRole {
   tool
 }
 
+enum GroupOrderStatus {
+  OPEN
+  LOCKED
+  ORDERED
+  CANCELLED
+}
+
 model User {
   id             String              @id @default(cuid())
   email          String              @unique
@@ -52,6 +59,8 @@ model User {
   confirmations  OrderConfirmation[]
   conversations  Conversation[]
   toolExecutions ToolExecution[]
+  hostedGroups   GroupOrder[]        @relation("HostedGroupOrders")
+  groupItems     GroupOrderItem[]
 
   @@map("users")
 }
@@ -108,6 +117,7 @@ model Restaurant {
   dishes      Dish[]
   carts       Cart[]
   orders      Order[]
+  groupOrders GroupOrder[]
 
   @@index([city, isOpen])
   @@index([cuisine])
@@ -133,6 +143,7 @@ model Dish {
   restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   cartItems    CartItem[]
   orderItems   OrderItem[]
+  groupItems   GroupOrderItem[]
 
   @@index([restaurantId, isAvailable])
   @@index([vegType, jainFriendly])
@@ -305,4 +316,42 @@ model ToolExecution {
   @@index([conversationId])
   @@index([toolName])
   @@map("tool_executions")
+}
+
+model GroupOrder {
+  id           String           @id @default(cuid())
+  shareCode    String           @unique @map("share_code")
+  hostUserId   String           @map("host_user_id")
+  restaurantId String           @map("restaurant_id")
+  title        String           @default("Group Order")
+  status       GroupOrderStatus @default(OPEN)
+  expiresAt    DateTime         @map("expires_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  host         User             @relation("HostedGroupOrders", fields: [hostUserId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  items        GroupOrderItem[]
+
+  @@index([shareCode])
+  @@index([hostUserId])
+  @@map("group_orders")
+}
+
+model GroupOrderItem {
+  id           String     @id @default(cuid())
+  groupOrderId String     @map("group_order_id")
+  userId       String     @map("user_id")
+  dishId       String     @map("dish_id")
+  quantity     Int
+  unitPrice    Decimal    @map("unit_price") @db.Decimal(10, 2)
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  groupOrder   GroupOrder @relation(fields: [groupOrderId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dish         Dish       @relation(fields: [dishId], references: [id], onDelete: Restrict)
+
+  @@unique([groupOrderId, userId, dishId])
+  @@index([groupOrderId])
+  @@map("group_order_items")
 }

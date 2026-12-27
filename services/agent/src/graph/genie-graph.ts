@@ -1,5 +1,5 @@
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { AuthService, CartService, OrderService } from '@twiggy/commerce';
+import { AuthService, CartService, getTimeAndWeatherContext, OrderService } from '@twiggy/commerce';
 import { PrismaClient } from '@twiggy/database';
 import {
   AgentActionCategory,
@@ -45,6 +45,7 @@ interface ParsedIntent {
     | 'view_cart'
     | 'modify_qty'
     | 'remove_item'
+    | 'usual_order'
     | 'search_and_suggest'
     | 'restaurant_specific';
   maxBudget?: number;
@@ -56,9 +57,13 @@ interface ParsedIntent {
   restaurantQuery?: string;
   quantity?: number;
   orderId?: string;
+  isHinglish: boolean;
   mentionedAllergens: string[];
   highValueConfirmWord: boolean;
 }
+
+const HINGLISH_RE =
+  /\b(bhai|karo|kar\s*do|chahiye|andar|nahi|bilkul|mera|meri|kahan|tak|pahucha|isko|double|thoda|kuch|khana|haan|se\s*mera)\b/i;
 
 const CUISINE_KEYWORDS: [RegExp, string][] = [
   [/south\s*indian|dosa|idli|upma|sambar|chettinad/i, 'South Indian'],
@@ -73,6 +78,7 @@ const CUISINE_KEYWORDS: [RegExp, string][] = [
 
 function parseNaturalLanguageIntent(text: string): ParsedIntent {
   const lower = text.trim().toLowerCase();
+  const isHinglish = HINGLISH_RE.test(lower);
 
   const mentionedAllergens: string[] = [];
   if (/\bpeanut/.test(lower)) mentionedAllergens.push('peanut');
@@ -83,7 +89,9 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
   if (/\begg/.test(lower)) mentionedAllergens.push('egg');
   if (/\btree\s*nut|cashew|almond|walnut/.test(lower)) mentionedAllergens.push('tree_nut');
 
-  const budgetMatch = lower.match(/(?:under|below|within|max|<=?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})/i);
+  const budgetMatch =
+    lower.match(/(?:under|below|within|max|<=?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})/i) ||
+    lower.match(/(?:₹|rs\.?|inr)\s*(\d{2,5})\s*(?:ke\s*andar|or\s*less|max)/i);
   const maxBudget = budgetMatch ? Number(budgetMatch[1]) : undefined;
 
   const etaMatch = lower.match(/(?:in|within|under)\s*(\d{1,3})\s*(?:min|mins|minutes)/i);
@@ -143,23 +151,26 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
   const highValueConfirmWord =
     /\b(confirm\s+high\s+value|yes.*above\s*2000|approve.*2000)\b/i.test(lower);
 
-  if (/\b(track|where\s+is\s+my\s+order|order\s+status)\b/i.test(lower)) {
-    return { kind: 'track', orderId, mentionedAllergens, highValueConfirmWord };
+  if (/\b(track|where\s+is\s+my\s+order|order\s+status|kahan\s+tak\s+pahucha)\b/i.test(lower)) {
+    return { kind: 'track', orderId, isHinglish, mentionedAllergens, highValueConfirmWord };
   }
   if (/\b(cancel\s+(?:my\s+)?order|cancel\s+it)\b/i.test(lower)) {
-    return { kind: 'cancel', orderId, mentionedAllergens, highValueConfirmWord };
+    return { kind: 'cancel', orderId, isHinglish, mentionedAllergens, highValueConfirmWord };
   }
-  if (/^\s*(yes|yep|yeah|confirm|place\s+the\s+order|place\s+order|go\s+ahead|confirm\s+high\s+value)\b/i.test(lower)) {
-    return { kind: 'confirm', mentionedAllergens, highValueConfirmWord };
+  if (/^\s*(yes|yep|yeah|confirm|place\s+the\s+order|place\s+order|go\s+ahead|haan|ha\s+kar\s*do|confirm\s+high\s+value)\b/i.test(lower)) {
+    return { kind: 'confirm', isHinglish, mentionedAllergens, highValueConfirmWord };
   }
   if (/\b(view\s+cart|show\s+cart|my\s+cart|what'?s\s+in\s+my\s+cart)\b/i.test(lower)) {
-    return { kind: 'view_cart', mentionedAllergens, highValueConfirmWord };
+    return { kind: 'view_cart', isHinglish, mentionedAllergens, highValueConfirmWord };
+  }
+  if (/\b(usual|same\s+as\s+last|repeat\s+(?:my\s+)?order|mera\s+usual)\b/i.test(lower)) {
+    return { kind: 'usual_order', restaurantQuery, isHinglish, mentionedAllergens, highValueConfirmWord };
   }
   if (/\b(remove|delete|drop)\b/i.test(lower)) {
-    return { kind: 'remove_item', dishQuery, mentionedAllergens, highValueConfirmWord };
+    return { kind: 'remove_item', dishQuery, isHinglish, mentionedAllergens, highValueConfirmWord };
   }
-  if (/\b(make\s+it\s+two|double\s+it)\b/i.test(lower)) {
-    return { kind: 'modify_qty', quantity: 2, mentionedAllergens, highValueConfirmWord };
+  if (/\b(make\s+it\s+two|double\s+(?:it|kar\s*do)|isko\s+double)\b/i.test(lower)) {
+    return { kind: 'modify_qty', quantity: 2, isHinglish, mentionedAllergens, highValueConfirmWord };
   }
   if (restaurantQuery && !dishQuery) {
     return {
@@ -170,6 +181,7 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
       minSpiceLevel,
       maxSpiceLevel,
       quantity,
+      isHinglish,
       mentionedAllergens,
       highValueConfirmWord,
     };
@@ -184,7 +196,7 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
     !maxSpiceLevel &&
     !/\b(jain|veg|lunch|dinner|breakfast|snack|food)\b/i.test(lower)
   ) {
-    return { kind: 'vague', mentionedAllergens, highValueConfirmWord };
+    return { kind: 'vague', isHinglish, mentionedAllergens, highValueConfirmWord };
   }
 
   return {
@@ -197,6 +209,7 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
     dishQuery,
     restaurantQuery,
     quantity,
+    isHinglish,
     mentionedAllergens,
     highValueConfirmWord,
   };
@@ -318,8 +331,18 @@ export class GenieAgentService {
     bridge: McpClientBridge,
     emitTrace: (t: ToolTraceEvent) => void
   ) {
+    const [suggestionContext, usualOrder] = await Promise.all([
+      getTimeAndWeatherContext(profile.city, profile.lat, profile.lng).catch(() => null),
+      this.orderService.getUsualOrder(profile.userId).catch(() => null),
+    ]);
+    const usualSummary = usualOrder
+      ? `Most recent order was from ${usualOrder.restaurant.name}: ${usualOrder.items
+          .map((i) => `${i.quantity}x ${i.name} (dish_id=${i.dish_id})`)
+          .join(', ')} — total ₹${usualOrder.total}`
+      : null;
+
     const messages: LlmMessage[] = [
-      { role: 'system', content: buildGenieSystemPrompt(profile) },
+      { role: 'system', content: buildGenieSystemPrompt(profile, { suggestionContext, usualSummary }) },
       ...history.slice(-10).map((h) => ({ role: h.role, content: h.content })),
       { role: 'user', content: userMessage },
     ];
@@ -467,6 +490,56 @@ export class GenieAgentService {
       emitTrace(r.trace);
       return r;
     };
+
+    if (intent.kind === 'usual_order') {
+      const usual = await this.orderService.getUsualOrder(profile.userId, intent.restaurantQuery);
+      if (!usual) {
+        return {
+          reply: intent.isHinglish
+            ? 'Aapke account mein abhi tak koi previous order nahi mila — pehla order place karne ke baad main aapka usual yaad rakhunga!'
+            : "You don't have any previous orders yet — once you place an order, I'll remember it as your usual!",
+          actionCategory: 'ASK' as AgentActionCategory,
+          traces,
+          restaurants,
+          dishes,
+          preview,
+          cart,
+          order,
+          context: nextCtx,
+          providerUsed: 'deterministic-fallback',
+          tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+          flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested },
+        };
+      }
+      for (const item of usual.items) {
+        const res = await runTool('add_to_cart', { dish_id: item.dish_id, quantity: item.quantity, replace_cart: true });
+        if (res.ok && res.data) cart = res.data;
+      }
+      const prev = await runTool('preview_order');
+      if (prev.ok && prev.data) {
+        preview = prev.data;
+        nextCtx.pendingConfirmationId = String(prev.data.confirmation_id);
+        nextCtx.pendingHighValue = Boolean(prev.data.requires_high_value_confirmation);
+        nextCtx.pendingTotal = Number(prev.data.total);
+      }
+      const itemsText = usual.items.map((i) => `${i.quantity}x ${i.name}`).join(', ');
+      return {
+        reply: intent.isHinglish
+          ? `Aapka usual order **${usual.restaurant.name}** se cart mein daal diya hai (${itemsText}). Total **₹${prev.data?.total ?? usual.total}**. Confirm karne ke liye **"Yes, confirm"** reply kijiye.`
+          : `Loaded your usual order from **${usual.restaurant.name}** (${itemsText}). Total **₹${prev.data?.total ?? usual.total}**. Reply **"Yes, confirm"** to place it.`,
+        actionCategory: 'CONFIRM' as AgentActionCategory,
+        traces,
+        restaurants,
+        dishes,
+        preview,
+        cart,
+        order,
+        context: nextCtx,
+        providerUsed: 'deterministic-fallback',
+        tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
+      };
+    }
 
     if (intent.kind === 'vague') {
       askedClarifyingQuestion = true;

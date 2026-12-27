@@ -16,6 +16,7 @@ import {
   VegType,
 } from '@twiggy/shared';
 import { CommerceError } from './errors.js';
+import { eventBus } from './event-bus.js';
 
 export interface OrderDTO {
   order_id: string;
@@ -301,7 +302,14 @@ export class OrderService {
       return order;
     });
 
-    return this.mapOrder(createdOrder);
+    const dto = this.mapOrder(createdOrder);
+    eventBus.emitDomainEvent({
+      type: 'order_status',
+      userId,
+      payload: { order: dto },
+      timestamp: new Date().toISOString(),
+    });
+    return dto;
   }
 
   async trackOrder(userId: string, orderId: string): Promise<OrderDTO> {
@@ -358,7 +366,33 @@ export class OrderService {
       include: { restaurant: true, items: true },
     });
 
-    return this.mapOrder(updated);
+    const dto = this.mapOrder(updated);
+    eventBus.emitDomainEvent({
+      type: 'order_status',
+      userId,
+      payload: { order: dto },
+      timestamp: new Date().toISOString(),
+    });
+    return dto;
+  }
+
+  /**
+   * Preference memory backed strictly by real historical orders in PostgreSQL.
+   */
+  async getUsualOrder(userId: string, restaurantQuery?: string): Promise<OrderDTO | null> {
+    const orders = await this.db.order.findMany({
+      where: {
+        userId,
+        status: { not: 'CANCELLED' },
+        ...(restaurantQuery
+          ? { restaurant: { name: { contains: restaurantQuery.trim(), mode: 'insensitive' } } }
+          : {}),
+      },
+      include: { restaurant: true, items: true },
+      orderBy: { createdAt: 'desc' },
+      take: 1,
+    });
+    return orders[0] ? this.mapOrder(orders[0]) : null;
   }
 
   mapOrder(order: {

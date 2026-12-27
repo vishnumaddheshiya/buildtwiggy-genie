@@ -4,19 +4,25 @@ import {
   History,
   LogOut,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   RefreshCw,
   Send,
   Settings,
   ShieldCheck,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthModal';
 import { DishCard, RestaurantChip } from './components/DishCard';
+import { GroupOrderModal } from './components/GroupOrderModal';
 import { LiveCart } from './components/LiveCart';
 import { OrderTrackingCard } from './components/OrderTrackingCard';
 import { ProfileModal } from './components/ProfileModal';
 import { ToolTracePanel } from './components/ToolTrace';
 import { Badge, Button } from './components/ui/primitives';
+import { useVoice } from './hooks/useVoice';
 import { api, getStoredToken, setStoredToken } from './services/api';
 import {
   CartData,
@@ -46,9 +52,9 @@ function renderBoldText(text: string): React.ReactNode {
 
 const SUGGESTED_PROMPTS = [
   'Order something spicy under ₹300 that arrives in 30 minutes',
+  'Bhai ₹300 ke andar kuch spicy veg suggest karo',
+  'Order my usual meal',
   'Get me a light Jain lunch',
-  'Find high-rated South Indian food nearby',
-  'Show my current cart',
 ];
 
 export default function App() {
@@ -70,8 +76,11 @@ export default function App() {
   const [cartBusy, setCartBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showGroupModal, setShowGroupModal] = useState(false);
+  const [suggestionHint, setSuggestionHint] = useState<string | null>(null);
 
   const scrollEndRef = useRef<HTMLDivElement>(null);
+  const voice = useVoice();
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -89,6 +98,10 @@ export default function App() {
     setCart(c);
     setConversations(convs.conversations);
     setOrders(ord.orders);
+    api
+      .getSuggestionContext()
+      .then((ctx) => setSuggestionHint(ctx.suggestion_hint))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -99,6 +112,31 @@ export default function App() {
       setProfile(null);
     });
   }, [token, refreshWorkspace]);
+
+  // Live SSE order status updates pushed directly into chat & order list
+  useEffect(() => {
+    if (!token) return;
+    const es = new EventSource(api.eventsUrl(token));
+    es.addEventListener('order_status', (e) => {
+      try {
+        const parsed = JSON.parse((e as MessageEvent).data) as { payload: { order: OrderData } };
+        const updated = parsed.payload.order;
+        if (!updated) return;
+        setOrders((prev) => {
+          const exists = prev.some((o) => o.order_id === updated.order_id);
+          return exists
+            ? prev.map((o) => (o.order_id === updated.order_id ? updated : o))
+            : [updated, ...prev];
+        });
+        setMessages((prev) =>
+          prev.map((m) => (m.order?.order_id === updated.order_id ? { ...m, order: updated } : m))
+        );
+      } catch {
+        // Ignore malformed SSE event
+      }
+    });
+    return () => es.close();
+  }, [token]);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -172,6 +210,7 @@ export default function App() {
           );
           void api.getCart().then(setCart);
           void api.listConversations().then((r) => setConversations(r.conversations));
+          voice.speak(reply);
         },
         onError: (msg) => {
           setMessages((prev) =>
@@ -248,7 +287,7 @@ export default function App() {
         {
           id: `ord_${Date.now()}`,
           role: 'assistant',
-          content: `Order **#${placed.order_id.slice(-10)}** placed from **${placed.restaurant.name}**!`,
+          content: `Order **#${placed.order_id.slice(-10)}** placed from **${placed.restaurant.name}**! Live status updates are active.`,
           order: placed,
           createdAt: new Date().toISOString(),
         },
@@ -481,14 +520,26 @@ export default function App() {
               {profile.city} • {profile.diet}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowProfileModal(true)}
-            className="rounded-lg p-1.5 text-ink-muted hover:bg-canvas lg:hidden"
-            aria-label="Edit profile"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => voice.setTtsEnabled((v) => !v)}
+              title="Toggle voice readback"
+              className={`rounded-lg p-1.5 transition-colors ${
+                voice.ttsEnabled ? 'bg-brand-soft text-brand' : 'text-ink-muted hover:bg-canvas'
+              }`}
+            >
+              {voice.ttsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowProfileModal(true)}
+              className="rounded-lg p-1.5 text-ink-muted hover:bg-canvas lg:hidden"
+              aria-label="Edit profile"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          </div>
         </header>
 
         <div className="scrollbar-thin flex-1 overflow-y-auto px-4 py-6 sm:px-8" aria-live="polite">
@@ -505,10 +556,15 @@ export default function App() {
               <h2 className="font-display text-3xl font-bold tracking-tight text-ink">
                 What would you like to order?
               </h2>
+              {suggestionHint && (
+                <div className="mt-3 inline-flex items-center rounded-full border border-brand/20 bg-brand-soft/70 px-3.5 py-1.5 text-xs font-medium text-brand-deep">
+                  {suggestionHint}
+                </div>
+              )}
               <p className="mt-2 max-w-md text-sm text-ink-muted">
-                Every dish is validated server-side against your <strong>{profile.diet}</strong> diet
-                {profile.allergens.length > 0 ? ` and ${profile.allergens.join(', ')} exclusions` : ''}{' '}
-                using the 8 MCP tools.
+                Order in English, Hinglish, or voice. Every dish is validated server-side against your{' '}
+                <strong>{profile.diet}</strong> diet
+                {profile.allergens.length > 0 ? ` and ${profile.allergens.join(', ')} exclusions` : ''}.
               </p>
 
               <div className="mt-7 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -597,11 +653,30 @@ export default function App() {
               void handleSend();
             }}
           >
+            {voice.supported && (
+              <button
+                type="button"
+                onClick={() =>
+                  voice.listening
+                    ? voice.stopListening()
+                    : voice.startListening((transcript) => {
+                        setInput(transcript);
+                        void handleSend(transcript);
+                      })
+                }
+                aria-label={voice.listening ? 'Stop voice input' : 'Start voice input'}
+                className={`rounded-xl p-2 transition-colors ${
+                  voice.listening ? 'bg-rose-500 text-white' : 'text-ink-muted hover:bg-canvas'
+                }`}
+              >
+                {voice.listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </button>
+            )}
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder='Ask Genie… e.g. "Spicy veg under ₹300 in 30 mins" or "Yes, confirm"'
-              className="flex-1 bg-transparent px-3 text-sm text-ink outline-none placeholder:text-ink-subtle"
+              placeholder='Ask Genie… e.g. "Spicy veg under ₹300" or "Mera usual order kar do"'
+              className="flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-ink-subtle"
               disabled={streaming}
             />
             <Button type="submit" size="icon" disabled={streaming || !input.trim()} aria-label="Send message">
@@ -627,6 +702,7 @@ export default function App() {
           }}
           onPreview={() => void handlePreview()}
           onConfirmPlace={(cid, hv) => void handlePlaceOrder(cid, hv)}
+          onOpenGroupOrder={() => setShowGroupModal(true)}
         />
       </div>
 
@@ -651,6 +727,14 @@ export default function App() {
             setCart(c);
             showToast('Preferences saved');
           }}
+        />
+      )}
+
+      {showGroupModal && (
+        <GroupOrderModal
+          restaurantId={cart?.restaurant?.id || null}
+          restaurantName={cart?.restaurant?.name || null}
+          onClose={() => setShowGroupModal(false)}
         />
       )}
     </div>

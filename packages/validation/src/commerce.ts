@@ -43,6 +43,16 @@ export const CancelOrderSchema = z.object({
   reason: z.string().max(300).optional(),
 });
 
+export const CreateGroupOrderSchema = z.object({
+  restaurant_id: z.string().min(1).max(64),
+  title: z.string().min(1).max(120).optional().default('Group Order'),
+});
+
+export const AddGroupOrderItemSchema = z.object({
+  dish_id: z.string().min(1).max(64),
+  quantity: z.number().int().min(1).max(20).default(1),
+});
+
 export const ChatRequestSchema = z.object({
   conversation_id: z.string().min(1).max(128).optional(),
   message: z.string().min(1).max(2000),

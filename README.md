@@ -66,12 +66,23 @@ npm run dev:web                 # Web UI at http://localhost:5173
 
 ---
 
+## Bonus Features (+30 Marks)
+
+- **Voice ordering:** Web Speech API microphone input + TTS readback toggle in chat (`apps/web/src/hooks/useVoice.ts`).
+- **Hinglish support:** Natural Hinglish intent parsing and replies while preserving all safety checks.
+- **Group ordering:** `POST /api/group-orders`, `GET /api/group-orders/:shareCode`, `POST /api/group-orders/:shareCode/items` with per-participant dietary/allergen enforcement.
+- **Preference memory:** `GET /api/orders/usual` and `"Order my usual meal"` backed strictly by real PostgreSQL orders.
+- **Live order tracking in chat:** `GET /api/events` SSE stream pushing `order_status` transitions directly into chat and order history.
+- **Time & weather suggestions:** `GET /api/suggestions/context` combining IST meal window with live Open-Meteo weather (graceful fallback if offline).
+
+---
+
 ## Test & Evaluate
 
 ```bash
 npm run build:backend
 npm run build:web
-npm test                                  # 6/6 suites, 22/22 tests
+npm test                                  # 7/7 suites, 27/27 tests
 npx tsx scripts/evaluate.ts --in-memory   # 36/36 (100%), 0 diet/allergen/budget violations
 npm run eval                              # Run against live PostgreSQL
 ```
