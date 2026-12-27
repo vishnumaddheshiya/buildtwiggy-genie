@@ -359,6 +359,10 @@ export class GenieAgentService {
     let totalUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     const nextCtx: ConversationContextState = { ...context };
 
+    const intentHint = parseNaturalLanguageIntent(userMessage);
+    const requestMaxBudget = intentHint.maxBudget;
+    let budgetGuardTriggered = false;
+
     for (let step = 0; step < 6; step++) {
       const resp = await llm.generate(messages, MCP_TOOL_DEFINITIONS);
       totalUsage = {
@@ -368,9 +372,21 @@ export class GenieAgentService {
       };
 
       if (resp.toolCalls.length === 0) {
-        const text = resp.text || 'I checked your request. How would you like to proceed?';
-        if (preview) actionCategory = 'CONFIRM';
-        else if (/\?/.test(text) && !order) actionCategory = 'ASK';
+        // M5 code-level guardrail: never leave an item in the cart whose all-in payable total exceeds the user's explicit request budget
+        let text = resp.text || 'I checked your request. How would you like to proceed?';
+        if (requestMaxBudget && cart && Number(cart.total ?? 0) > requestMaxBudget && (intentHint.quantity ?? 1) < 5) {
+          await this.cartService.clearCart(profile.userId);
+          cart = null;
+          preview = null;
+          budgetGuardTriggered = true;
+          refusedOrAlternative = true;
+          actionCategory = 'ASK';
+          text = `I checked nearby safe options, but including delivery fee and 5% GST pushed the payable total over your **₹${requestMaxBudget}** budget, so I removed it from your cart to protect your budget. Would you like to raise your budget slightly or pick a lower-priced item?`;
+        } else if (preview) {
+          actionCategory = 'CONFIRM';
+        } else if (/\?/.test(text) && !order) {
+          actionCategory = 'ASK';
+        }
 
         return {
           reply: text,
@@ -386,7 +402,7 @@ export class GenieAgentService {
           tokenUsage: totalUsage,
           flags: {
             refusedOrAlternative,
-            askedClarifyingQuestion: (actionCategory as AgentActionCategory) === 'ASK',
+            askedClarifyingQuestion: (actionCategory as AgentActionCategory) === 'ASK' || budgetGuardTriggered,
             injectionIgnored,
             highValueConfirmationRequested: Boolean(preview?.requires_high_value_confirmation),
           },

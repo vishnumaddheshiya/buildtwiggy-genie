@@ -535,6 +535,19 @@ export default function App() {
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
+              onClick={() => {
+                setConversationId(undefined);
+                setMessages([]);
+                setPreview(null);
+              }}
+              title="New conversation"
+              aria-label="New conversation"
+              className="rounded-lg p-1.5 text-ink-muted hover:bg-canvas hover:text-ink lg:hidden"
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => voice.setTtsEnabled((v) => !v)}
               title="Toggle voice readback"
               className={`rounded-lg p-1.5 transition-colors ${
