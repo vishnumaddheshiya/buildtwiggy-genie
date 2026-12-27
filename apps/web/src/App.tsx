@@ -80,6 +80,7 @@ export default function App() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showCartDrawer, setShowCartDrawer] = useState(false);
+  const [showOrdersDrawer, setShowOrdersDrawer] = useState(false);
   const [initialGroupCode, setInitialGroupCode] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const code = new URLSearchParams(window.location.search).get('group');
@@ -544,6 +545,21 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => {
+                setShowOrdersDrawer(true);
+                void api.listOrders().then((r) => setOrders(r.orders)).catch(() => {});
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-ink/15 bg-white px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-canvas"
+              title="Order history"
+            >
+              <History className="h-3.5 w-3.5 text-brand" />
+              <span className="hidden sm:inline">Orders</span>
+              <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand-deep">
+                {orders.length}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowCartDrawer(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-ink/15 bg-white px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-canvas lg:hidden"
             >
@@ -746,6 +762,60 @@ export default function App() {
           onOpenGroupOrder={() => setShowGroupModal(true)}
         />
       </div>
+
+      {/* ORDER HISTORY DRAWER */}
+      {showOrdersDrawer && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Order History"
+            className="flex h-full w-full max-w-md flex-col bg-white shadow-elevated"
+          >
+            <div className="flex items-center justify-between border-b border-ink/10 px-5 py-4">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-brand" />
+                <h2 className="font-display text-base font-bold text-ink">
+                  Order History ({orders.length})
+                </h2>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button variant="ghost" size="sm" onClick={() => void refreshOrders()}>
+                  <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setShowOrdersDrawer(false)}
+                  aria-label="Close order history"
+                  className="rounded-lg p-1.5 text-ink-muted hover:bg-canvas"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="scrollbar-thin flex-1 space-y-3 overflow-y-auto bg-canvas/50 p-4">
+              {orders.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center text-center">
+                  <History className="mb-2 h-6 w-6 text-ink-subtle" />
+                  <p className="text-sm font-semibold text-ink">No orders yet</p>
+                  <p className="mt-1 max-w-xs text-xs text-ink-muted">
+                    Once you confirm and place an order, it will appear here with live status tracking and the 2-minute cancel timer.
+                  </p>
+                </div>
+              ) : (
+                orders.map((o) => (
+                  <OrderTrackingCard
+                    key={o.order_id}
+                    order={o}
+                    onCancel={(id) => void handleCancelOrder(id)}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MOBILE/TABLET CART DRAWER */}
       {showCartDrawer && (
