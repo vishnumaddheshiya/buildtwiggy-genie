@@ -36,7 +36,6 @@ export const UpdateProfileSchema = z.object({
   address: z.string().min(3).max(500).nullable().optional(),
   lat: z.number().min(-90).max(90).nullable().optional(),
   lng: z.number().min(-180).max(180).nullable().optional(),
-  language: z.enum(['en', 'hi', 'hinglish']).optional(),
 });
 
 /**

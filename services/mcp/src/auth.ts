@@ -10,7 +10,10 @@ export function extractBearerToken(req: Request): string | null {
   return parts[1].trim() || null;
 }
 
-export function authenticateMcpRequest(req: Request, authService: AuthService): AuthContext {
+export async function authenticateMcpRequest(
+  req: Request,
+  authService: AuthService
+): Promise<AuthContext> {
   const token = extractBearerToken(req);
   if (!token) {
     throw new CommerceError(

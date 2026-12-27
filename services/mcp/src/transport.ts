@@ -18,7 +18,7 @@ export function createMcpRouter(db: PrismaClient): Router {
   router.post('/', async (req: Request, res: Response) => {
     let auth;
     try {
-      auth = authenticateMcpRequest(req, services.authService);
+      auth = await authenticateMcpRequest(req, services.authService);
     } catch (err) {
       const status = err instanceof CommerceError ? err.statusCode : 401;
       res.status(status).json({

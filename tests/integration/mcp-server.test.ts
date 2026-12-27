@@ -25,7 +25,7 @@ describe('Official MCP Streamable HTTP Server (/mcp)', () => {
   const db = createInMemoryPrisma(true);
   const app = createApp(db);
 
-  test('rejects unauthenticated requests to /mcp', async () => {
+  test('rejects unauthenticated requests to /mcp with 401', async () => {
     const res = await request(app)
       .post('/mcp')
       .set('Accept', 'application/json, text/event-stream')

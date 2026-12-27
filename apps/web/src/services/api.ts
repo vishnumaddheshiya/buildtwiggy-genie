@@ -32,7 +32,9 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const message = body?.error?.message || `Request failed (${res.status})`;
+    const issues = body?.error?.details?.issues as { path?: string; message?: string }[] | undefined;
+    const issueMessage = issues?.map((i) => i.message).filter(Boolean).join(' • ');
+    const message = issueMessage || body?.error?.message || `Request failed (${res.status})`;
     const err = new Error(message) as Error & { code?: string; status?: number };
     err.code = body?.error?.code;
     err.status = res.status;
@@ -130,24 +132,6 @@ export const api = {
       title: string;
       messages: { id: string; role: string; content: string; metadata?: Record<string, unknown>; created_at: string }[];
     }>(`/api/conversations/${encodeURIComponent(id)}`),
-
-  createGroupOrder: (restaurant_id: string, title?: string) =>
-    apiFetch<{ share_code: string; title: string; restaurant: { name: string } }>('/api/group-orders', {
-      method: 'POST',
-      body: JSON.stringify({ restaurant_id, title }),
-    }),
-
-  getGroupOrder: (shareCode: string) =>
-    apiFetch<{
-      share_code: string;
-      title: string;
-      status: string;
-      subtotal: number;
-      restaurant: { id: string; name: string; city: string };
-      items: { id: string; participant: string; dish_name: string; quantity: number; line_total: number }[];
-    }>(`/api/group-orders/${encodeURIComponent(shareCode)}`),
-
-  eventsUrl: (token: string) => `${API_BASE}/api/events?token=${encodeURIComponent(token)}`,
 
   async streamChat(
     message: string,

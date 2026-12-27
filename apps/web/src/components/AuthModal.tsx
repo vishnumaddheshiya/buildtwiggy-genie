@@ -123,6 +123,7 @@ export const AuthScreen: React.FC<{
               <input
                 required
                 type="password"
+                minLength={mode === 'signup' ? 8 : 1}
                 placeholder="Password (min 8 chars)"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

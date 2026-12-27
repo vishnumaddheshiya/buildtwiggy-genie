@@ -27,31 +27,36 @@ export function extractTokenFromRequest(req: Request, allowQuery = false): strin
 
 export function requireAuth(authService: AuthService, allowQuery = false) {
   return (req: Request, _res: Response, next: NextFunction) => {
-    try {
-      const token = extractTokenFromRequest(req, allowQuery);
-      if (!token) {
-        throw new CommerceError('UNAUTHORIZED', 'Authentication required. Supply Authorization: Bearer <token>.', 401);
-      }
-      req.auth = authService.verifyToken(token);
-      req.bearerToken = token;
-      next();
-    } catch (err) {
-      next(err);
+    const token = extractTokenFromRequest(req, allowQuery);
+    if (!token) {
+      next(new CommerceError('UNAUTHORIZED', 'Authentication required. Supply Authorization: Bearer <token>.', 401));
+      return;
     }
+    authService
+      .verifyToken(token)
+      .then((ctx) => {
+        req.auth = ctx;
+        req.bearerToken = token;
+        next();
+      })
+      .catch(next);
   };
 }
 
 export function optionalAuth(authService: AuthService) {
   return (req: Request, _res: Response, next: NextFunction) => {
     const token = extractTokenFromRequest(req, false);
-    if (token) {
-      try {
-        req.auth = authService.verifyToken(token);
-        req.bearerToken = token;
-      } catch {
-        // Ignore invalid optional token
-      }
+    if (!token) {
+      next();
+      return;
     }
-    next();
+    authService
+      .verifyToken(token)
+      .then((ctx) => {
+        req.auth = ctx;
+        req.bearerToken = token;
+        next();
+      })
+      .catch(() => next());
   };
 }

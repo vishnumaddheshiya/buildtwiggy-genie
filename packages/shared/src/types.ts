@@ -58,7 +58,6 @@ export interface UserProfileDTO {
   address: string | null;
   lat: number | null;
   lng: number | null;
-  language: string;
 }
 
 export interface ToolTraceEvent {
@@ -74,7 +73,7 @@ export interface ToolTraceEvent {
 }
 
 export interface DomainEvent {
-  type: 'order_status' | 'cart_updated' | 'tool_trace' | 'group_order_updated';
+  type: 'order_status' | 'cart_updated' | 'tool_trace';
   userId: string;
   payload: Record<string, unknown>;
   timestamp: string;

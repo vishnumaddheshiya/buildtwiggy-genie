@@ -2,10 +2,10 @@
 
 ## 1. Authentication & Per-User Isolation
 - Passwords hashed with `bcryptjs` (configurable rounds).
-- JWTs signed with `HS256` and issuer `buildtwiggy-genie`; `NODE_ENV=production` refuses to run without a strong `JWT_SECRET`.
-- Every REST endpoint (except signup/login/eval-token/public catalog) and every `/mcp` call requires `Authorization: Bearer <JWT>`.
-- User identity is derived strictly from verified JWT claims — never from tool parameters, request bodies, or LLM output.
-- Every cart, confirmation, order, conversation, and group item check verifies ownership (`userId === auth.userId`).
+- Opaque cryptographically secure Bearer session tokens (`twg_<random24B>`); only `SHA-256(token)` is stored in the `sessions` table with expiry and revocation support (no JWT secret required).
+- Every protected REST endpoint and every `/mcp` call requires `Authorization: Bearer <token>`.
+- User identity is derived strictly from the verified session record — never from tool parameters, request bodies, or LLM output.
+- Every cart, confirmation, order, and conversation query verifies ownership (`userId === auth.userId`).
 
 ## 2. Dietary & Allergen Safety (Defense-in-Depth)
 - Canonicalizes synonyms (`peanuts` → `peanut`, `prawns`/`shrimp` → `shellfish`, `milk`/`lactose` → `dairy`, `tree nuts` → `tree_nut`, `wheat` → `gluten`, `soya` → `soy`).

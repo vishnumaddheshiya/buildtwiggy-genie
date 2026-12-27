@@ -4,24 +4,19 @@ import {
   History,
   LogOut,
   MessageSquarePlus,
-  Mic,
-  MicOff,
+  RefreshCw,
   Send,
   Settings,
   ShieldCheck,
   Sparkles,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthModal';
 import { DishCard, RestaurantChip } from './components/DishCard';
-import { GroupOrderModal } from './components/GroupOrderModal';
 import { LiveCart } from './components/LiveCart';
 import { OrderTrackingCard } from './components/OrderTrackingCard';
 import { ProfileModal } from './components/ProfileModal';
 import { ToolTracePanel } from './components/ToolTrace';
 import { Badge, Button } from './components/ui/primitives';
-import { useVoice } from './hooks/useVoice';
 import { api, getStoredToken, setStoredToken } from './services/api';
 import {
   CartData,
@@ -51,9 +46,9 @@ function renderBoldText(text: string): React.ReactNode {
 
 const SUGGESTED_PROMPTS = [
   'Order something spicy under ₹300 that arrives in 30 minutes',
-  'Bhai ₹300 ke andar kuch spicy veg suggest karo',
   'Get me a light Jain lunch',
   'Find high-rated South Indian food nearby',
+  'Show my current cart',
 ];
 
 export default function App() {
@@ -74,12 +69,9 @@ export default function App() {
   const [orders, setOrders] = useState<OrderData[]>([]);
   const [cartBusy, setCartBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showGroupModal, setShowGroupModal] = useState(false);
 
   const scrollEndRef = useRef<HTMLDivElement>(null);
-  const voice = useVoice();
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -108,39 +100,6 @@ export default function App() {
     });
   }, [token, refreshWorkspace]);
 
-  // Live SSE order lifecycle & cart updates
-  useEffect(() => {
-    if (!token) return;
-    const es = new EventSource(api.eventsUrl(token));
-
-    es.addEventListener('order_status', (e) => {
-      try {
-        const parsed = JSON.parse((e as MessageEvent).data) as { payload: { order: OrderData } };
-        const updated = parsed.payload.order;
-        if (!updated) return;
-        setOrders((prev) => {
-          const exists = prev.some((o) => o.order_id === updated.order_id);
-          return exists
-            ? prev.map((o) => (o.order_id === updated.order_id ? updated : o))
-            : [updated, ...prev];
-        });
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.order?.order_id === updated.order_id ? { ...m, order: updated } : m
-          )
-        );
-      } catch {
-        // Ignore malformed SSE
-      }
-    });
-
-    es.addEventListener('cart_updated', () => {
-      api.getCart().then(setCart).catch(() => {});
-    });
-
-    return () => es.close();
-  }, [token]);
-
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streaming]);
@@ -157,14 +116,11 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
     const assistantId = `a_${Date.now()}`;
-    const placeholder: ChatMessage = {
-      id: assistantId,
-      role: 'assistant',
-      content: '',
-      traces: [],
-      createdAt: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, userMsg, placeholder]);
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      { id: assistantId, role: 'assistant', content: '', traces: [], createdAt: new Date().toISOString() },
+    ]);
     setStreaming(true);
 
     try {
@@ -214,7 +170,6 @@ export default function App() {
                 : m
             )
           );
-          voice.speak(reply);
           void api.getCart().then(setCart);
           void api.listConversations().then((r) => setConversations(r.conversations));
         },
@@ -293,7 +248,7 @@ export default function App() {
         {
           id: `ord_${Date.now()}`,
           role: 'assistant',
-          content: `Order **#${placed.order_id.slice(-10)}** placed from **${placed.restaurant.name}**! Live status updates are active.`,
+          content: `Order **#${placed.order_id.slice(-10)}** placed from **${placed.restaurant.name}**!`,
           order: placed,
           createdAt: new Date().toISOString(),
         },
@@ -308,12 +263,18 @@ export default function App() {
 
   const handleCancelOrder = async (orderId: string) => {
     try {
-      const cancelled = await api.cancelOrder(orderId, 'Cancelled from dashboard');
+      const cancelled = await api.cancelOrder(orderId, 'Cancelled by user');
       setOrders((prev) => prev.map((o) => (o.order_id === orderId ? cancelled : o)));
       showToast('Order cancelled');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Cancellation not permitted');
     }
+  };
+
+  const refreshOrders = async () => {
+    const ord = await api.listOrders();
+    setOrders(ord.orders);
+    showToast('Order statuses refreshed');
   };
 
   const loadConversation = async (id: string) => {
@@ -394,7 +355,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="font-display text-sm font-bold text-ink">BuildTwiggy Genie</h1>
-            <p className="text-[11px] text-ink-subtle">Your food. Your AI. Your choice.</p>
+            <p className="text-[11px] text-ink-subtle">Order food via AI &amp; MCP</p>
           </div>
         </div>
 
@@ -455,6 +416,11 @@ export default function App() {
             </ul>
           ) : (
             <div className="space-y-2.5">
+              <div className="flex justify-end">
+                <Button variant="ghost" size="sm" onClick={() => void refreshOrders()}>
+                  <RefreshCw className="h-3 w-3" /> Refresh
+                </Button>
+              </div>
               {orders.length === 0 ? (
                 <p className="px-2 py-4 text-center text-xs text-ink-subtle">No orders placed yet.</p>
               ) : (
@@ -466,7 +432,6 @@ export default function App() {
           )}
         </div>
 
-        {/* Saved Preferences Footer */}
         <div className="border-t border-ink/10 p-3">
           <div className="mb-2.5 rounded-xl bg-canvas p-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink">
@@ -516,26 +481,14 @@ export default function App() {
               {profile.city} • {profile.diet}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => voice.setTtsEnabled((v) => !v)}
-              title="Toggle voice readback"
-              className={`rounded-lg p-1.5 transition-colors ${
-                voice.ttsEnabled ? 'bg-brand-soft text-brand' : 'text-ink-muted hover:bg-canvas'
-              }`}
-            >
-              {voice.ttsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowProfileModal(true)}
-              className="rounded-lg p-1.5 text-ink-muted hover:bg-canvas lg:hidden"
-              aria-label="Edit profile"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowProfileModal(true)}
+            className="rounded-lg p-1.5 text-ink-muted hover:bg-canvas lg:hidden"
+            aria-label="Edit profile"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
         </header>
 
         <div className="scrollbar-thin flex-1 overflow-y-auto px-4 py-6 sm:px-8" aria-live="polite">
@@ -543,20 +496,19 @@ export default function App() {
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35 }}
+              transition={{ duration: 0.3 }}
               className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center text-center"
             >
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white shadow-elevated">
                 <Sparkles className="h-6 w-6" />
               </div>
               <h2 className="font-display text-3xl font-bold tracking-tight text-ink">
-                What are you craving today?
+                What would you like to order?
               </h2>
               <p className="mt-2 max-w-md text-sm text-ink-muted">
-                Order safely in English or Hinglish. Every dish is checked against your{' '}
-                <strong>{profile.diet}</strong> diet
+                Every dish is validated server-side against your <strong>{profile.diet}</strong> diet
                 {profile.allergens.length > 0 ? ` and ${profile.allergens.join(', ')} exclusions` : ''}{' '}
-                through verified MCP tools.
+                using the 8 MCP tools.
               </p>
 
               <div className="mt-7 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -575,10 +527,7 @@ export default function App() {
           ) : (
             <div className="mx-auto max-w-3xl space-y-5">
               {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                >
+                <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-[92%] sm:max-w-[85%] ${m.role === 'user' ? 'items-end' : 'w-full'}`}>
                     {m.role === 'assistant' && m.traces && m.traces.length > 0 && (
                       <ToolTracePanel traces={m.traces} />
@@ -640,7 +589,6 @@ export default function App() {
           )}
         </div>
 
-        {/* Sticky Composer */}
         <div className="border-t border-ink/10 bg-white/90 px-4 py-3 backdrop-blur sm:px-8">
           <form
             className="mx-auto flex max-w-3xl items-center gap-2 rounded-2xl border border-ink/15 bg-white p-1.5 shadow-card focus-within:border-brand/50"
@@ -649,30 +597,11 @@ export default function App() {
               void handleSend();
             }}
           >
-            {voice.supported && (
-              <button
-                type="button"
-                onClick={() =>
-                  voice.listening
-                    ? voice.stopListening()
-                    : voice.startListening((transcript) => {
-                        setInput(transcript);
-                        void handleSend(transcript);
-                      })
-                }
-                aria-label={voice.listening ? 'Stop voice input' : 'Start voice input'}
-                className={`rounded-xl p-2 transition-colors ${
-                  voice.listening ? 'bg-rose-500 text-white' : 'text-ink-muted hover:bg-canvas'
-                }`}
-              >
-                {voice.listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-              </button>
-            )}
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder='Ask Genie… e.g. "Spicy veg under ₹300 in 30 mins" or "Yes, confirm"'
-              className="flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-ink-subtle"
+              className="flex-1 bg-transparent px-3 text-sm text-ink outline-none placeholder:text-ink-subtle"
               disabled={streaming}
             />
             <Button type="submit" size="icon" disabled={streaming || !input.trim()} aria-label="Send message">
@@ -698,11 +627,9 @@ export default function App() {
           }}
           onPreview={() => void handlePreview()}
           onConfirmPlace={(cid, hv) => void handlePlaceOrder(cid, hv)}
-          onOpenGroupOrder={() => setShowGroupModal(true)}
         />
       </div>
 
-      {/* Toast */}
       {toast && (
         <div
           role="status"
@@ -724,14 +651,6 @@ export default function App() {
             setCart(c);
             showToast('Preferences saved');
           }}
-        />
-      )}
-
-      {showGroupModal && (
-        <GroupOrderModal
-          restaurantId={cart?.restaurant?.id || null}
-          restaurantName={cart?.restaurant?.name || null}
-          onClose={() => setShowGroupModal(false)}
         />
       )}
     </div>

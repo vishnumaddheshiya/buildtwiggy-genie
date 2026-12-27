@@ -9,7 +9,6 @@ export interface UserProfile {
   city: string;
   budget: number | null;
   address: string | null;
-  language: string;
 }
 
 export interface ToolTrace {

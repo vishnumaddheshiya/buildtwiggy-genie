@@ -8,15 +8,14 @@
 
 ## 2. Database Schema (PostgreSQL + Prisma)
 
-13 normalized models in `prisma/schema.prisma`:
-- `User`, `UserProfile` (exact diet enum, canonical allergens array, city, Decimal budget, UTC timestamps)
+12 normalized models in `prisma/schema.prisma`:
+- `User`, `Session` (opaque Bearer token SHA-256 `tokenHash`, `expiresAt`, `revokedAt`), `UserProfile` (diet enum, canonical allergens array, city, Decimal budget, UTC timestamps)
 - `Restaurant` (`R001`–`R120`, original descriptions preserved verbatim)
 - `Dish` (`D0001`–`D3000`, FK → `Restaurant`, `Decimal(10,2)` price, `veg_type`, `jain_friendly`, `spice_level`, `allergens[]`)
 - `Cart` (1:1 per user, `version` integer bumped on every mutation) & `CartItem` (unique `(cartId, dishId)`)
 - `OrderConfirmation` (`tokenHash` unique SHA-256, `cartHash`, `cartVersion`, `expiresAt`, `usedAt`, `invalidatedAt`, `requiresHighValueAck`)
 - `Order` & `OrderItem` (immutable price/diet/allergen snapshots, lifecycle timestamps)
 - `Conversation`, `Message`, `ToolExecution` (audit log with secret redaction)
-- `GroupOrder` & `GroupOrderItem` (shareable code, per-user safety checks)
 
 ## 3. Pricing & ETA Models
 

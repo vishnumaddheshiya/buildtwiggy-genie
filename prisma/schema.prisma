@@ -36,32 +36,39 @@ enum MessageRole {
   tool
 }
 
-enum GroupOrderStatus {
-  OPEN
-  LOCKED
-  ORDERED
-  CANCELLED
-}
-
 model User {
-  id           String              @id @default(cuid())
-  email        String              @unique
-  name         String?
-  passwordHash String              @map("password_hash")
-  isEvalUser   Boolean             @default(false) @map("is_eval_user")
-  createdAt    DateTime            @default(now()) @map("created_at")
-  updatedAt    DateTime            @updatedAt @map("updated_at")
+  id             String              @id @default(cuid())
+  email          String              @unique
+  name           String?
+  passwordHash   String              @map("password_hash")
+  isEvalUser     Boolean             @default(false) @map("is_eval_user")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
 
-  profile      UserProfile?
-  cart         Cart?
-  orders       Order[]
-  confirmations OrderConfirmation[]
-  conversations Conversation[]
+  profile        UserProfile?
+  sessions       Session[]
+  cart           Cart?
+  orders         Order[]
+  confirmations  OrderConfirmation[]
+  conversations  Conversation[]
   toolExecutions ToolExecution[]
-  hostedGroups GroupOrder[]        @relation("HostedGroupOrders")
-  groupItems   GroupOrderItem[]
 
   @@map("users")
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique @map("token_hash")
+  userId    String    @map("user_id")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
 model UserProfile {
@@ -74,7 +81,6 @@ model UserProfile {
   address   String?
   lat       Decimal?       @db.Decimal(9, 6)
   lng       Decimal?       @db.Decimal(9, 6)
-  language  String         @default("en")
   createdAt DateTime       @default(now()) @map("created_at")
   updatedAt DateTime       @updatedAt @map("updated_at")
 
@@ -85,24 +91,23 @@ model UserProfile {
 }
 
 model Restaurant {
-  id          String       @id
+  id          String   @id
   name        String
   city        String
   cuisine     String
   description String
-  lat         Decimal      @db.Decimal(9, 6)
-  lng         Decimal      @db.Decimal(9, 6)
-  rating      Decimal      @db.Decimal(3, 2)
-  openHours   String       @map("open_hours")
-  isOpen      Boolean      @default(true) @map("is_open")
-  priceBand   Int          @map("price_band")
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @updatedAt @map("updated_at")
+  lat         Decimal  @db.Decimal(9, 6)
+  lng         Decimal  @db.Decimal(9, 6)
+  rating      Decimal  @db.Decimal(3, 2)
+  openHours   String   @map("open_hours")
+  isOpen      Boolean  @default(true) @map("is_open")
+  priceBand   Int      @map("price_band")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   dishes      Dish[]
   carts       Cart[]
   orders      Order[]
-  groupOrders GroupOrder[]
 
   @@index([city, isOpen])
   @@index([cuisine])
@@ -111,24 +116,23 @@ model Restaurant {
 }
 
 model Dish {
-  id           String           @id
-  restaurantId String           @map("restaurant_id")
+  id           String      @id
+  restaurantId String      @map("restaurant_id")
   name         String
-  vegType      VegType          @map("veg_type")
-  jainFriendly Boolean          @default(false) @map("jain_friendly")
-  spiceLevel   Int              @map("spice_level")
-  allergens    String[]         @default([])
-  price        Decimal          @db.Decimal(10, 2)
-  prepMinutes  Int              @map("prep_minutes")
-  rating       Decimal          @db.Decimal(3, 2)
-  isAvailable  Boolean          @default(true) @map("is_available")
-  createdAt    DateTime         @default(now()) @map("created_at")
-  updatedAt    DateTime         @updatedAt @map("updated_at")
+  vegType      VegType     @map("veg_type")
+  jainFriendly Boolean     @default(false) @map("jain_friendly")
+  spiceLevel   Int         @map("spice_level")
+  allergens    String[]    @default([])
+  price        Decimal     @db.Decimal(10, 2)
+  prepMinutes  Int         @map("prep_minutes")
+  rating       Decimal     @db.Decimal(3, 2)
+  isAvailable  Boolean     @default(true) @map("is_available")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
 
-  restaurant   Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   cartItems    CartItem[]
   orderItems   OrderItem[]
-  groupItems   GroupOrderItem[]
 
   @@index([restaurantId, isAvailable])
   @@index([vegType, jainFriendly])
@@ -138,16 +142,16 @@ model Dish {
 }
 
 model Cart {
-  id           String              @id @default(cuid())
-  userId       String              @unique @map("user_id")
-  restaurantId String?             @map("restaurant_id")
-  version      Int                 @default(1)
-  createdAt    DateTime            @default(now()) @map("created_at")
-  updatedAt    DateTime            @updatedAt @map("updated_at")
+  id            String              @id @default(cuid())
+  userId        String              @unique @map("user_id")
+  restaurantId  String?             @map("restaurant_id")
+  version       Int                 @default(1)
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
 
-  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  restaurant   Restaurant?         @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
-  items        CartItem[]
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant    Restaurant?         @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  items         CartItem[]
   confirmations OrderConfirmation[]
 
   @@map("carts")
@@ -181,7 +185,7 @@ model OrderConfirmation {
   subtotal             Decimal   @db.Decimal(10, 2)
   deliveryFee          Decimal   @map("delivery_fee") @db.Decimal(10, 2)
   taxAmount            Decimal   @map("tax_amount") @db.Decimal(10, 2)
-  totalAmount          Decimal   @map("total_amount") @db.Decimal(10, 2)
+  totalAmount          Decimal   @db.Decimal(10, 2)
   etaMinutes           Int       @map("eta_minutes")
   requiresHighValueAck Boolean   @default(false) @map("requires_high_value_ack")
   expiresAt            DateTime  @map("expires_at")
@@ -200,33 +204,33 @@ model OrderConfirmation {
 }
 
 model Order {
-  id                 String            @id @default(cuid())
-  userId             String            @map("user_id")
-  restaurantId       String            @map("restaurant_id")
-  confirmationId     String?           @unique @map("confirmation_id")
-  status             OrderStatus       @default(PLACED)
-  subtotal           Decimal           @db.Decimal(10, 2)
-  deliveryFee        Decimal           @map("delivery_fee") @db.Decimal(10, 2)
-  taxAmount          Decimal           @map("tax_amount") @db.Decimal(10, 2)
-  totalAmount        Decimal           @db.Decimal(10, 2)
-  etaMinutes         Int               @map("eta_minutes")
-  prepMinutes        Int               @map("prep_minutes")
-  travelMinutes      Int               @map("travel_minutes")
-  distanceKm         Decimal           @map("distance_km") @db.Decimal(6, 2)
-  deliveryAddress    String            @map("delivery_address")
-  deliveryCity       String            @map("delivery_city")
-  dietSnapshot       DietPreference    @map("diet_snapshot")
-  allergensSnapshot  String[]          @default([]) @map("allergens_snapshot")
-  cancelReason       String?           @map("cancel_reason")
-  statusUpdatedAt    DateTime          @default(now()) @map("status_updated_at")
-  estimatedDeliveryAt DateTime         @map("estimated_delivery_at")
-  createdAt          DateTime          @default(now()) @map("created_at")
-  updatedAt          DateTime          @updatedAt @map("updated_at")
+  id                  String             @id @default(cuid())
+  userId              String             @map("user_id")
+  restaurantId        String             @map("restaurant_id")
+  confirmationId      String?            @unique @map("confirmation_id")
+  status              OrderStatus        @default(PLACED)
+  subtotal            Decimal            @db.Decimal(10, 2)
+  deliveryFee         Decimal            @map("delivery_fee") @db.Decimal(10, 2)
+  taxAmount           Decimal            @map("tax_amount") @db.Decimal(10, 2)
+  totalAmount         Decimal            @db.Decimal(10, 2)
+  etaMinutes          Int                @map("eta_minutes")
+  prepMinutes         Int                @map("prep_minutes")
+  travelMinutes       Int                @map("travel_minutes")
+  distanceKm          Decimal            @map("distance_km") @db.Decimal(6, 2)
+  deliveryAddress     String             @map("delivery_address")
+  deliveryCity        String             @map("delivery_city")
+  dietSnapshot        DietPreference     @map("diet_snapshot")
+  allergensSnapshot   String[]           @default([]) @map("allergens_snapshot")
+  cancelReason        String?            @map("cancel_reason")
+  statusUpdatedAt     DateTime           @default(now()) @map("status_updated_at")
+  estimatedDeliveryAt DateTime           @map("estimated_delivery_at")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
 
-  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  restaurant         Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  confirmation       OrderConfirmation? @relation(fields: [confirmationId], references: [id], onDelete: SetNull)
-  items              OrderItem[]
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant          Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  confirmation        OrderConfirmation? @relation(fields: [confirmationId], references: [id], onDelete: SetNull)
+  items               OrderItem[]
 
   @@index([userId, createdAt])
   @@index([status, statusUpdatedAt])
@@ -234,18 +238,18 @@ model Order {
 }
 
 model OrderItem {
-  id         String   @id @default(cuid())
-  orderId    String   @map("order_id")
-  dishId     String   @map("dish_id")
-  dishName   String   @map("dish_name")
-  vegType    VegType  @map("veg_type")
-  quantity   Int
-  unitPrice  Decimal  @map("unit_price") @db.Decimal(10, 2)
-  lineTotal  Decimal  @map("line_total") @db.Decimal(10, 2)
-  createdAt  DateTime @default(now()) @map("created_at")
+  id        String   @id @default(cuid())
+  orderId   String   @map("order_id")
+  dishId    String   @map("dish_id")
+  dishName  String   @map("dish_name")
+  vegType   VegType  @map("veg_type")
+  quantity  Int
+  unitPrice Decimal  @map("unit_price") @db.Decimal(10, 2)
+  lineTotal Decimal  @map("line_total") @db.Decimal(10, 2)
+  createdAt DateTime @default(now()) @map("created_at")
 
-  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  dish       Dish     @relation(fields: [dishId], references: [id], onDelete: Restrict)
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish      Dish     @relation(fields: [dishId], references: [id], onDelete: Restrict)
 
   @@index([orderId])
   @@map("order_items")
@@ -301,42 +305,4 @@ model ToolExecution {
   @@index([conversationId])
   @@index([toolName])
   @@map("tool_executions")
-}
-
-model GroupOrder {
-  id           String           @id @default(cuid())
-  shareCode    String           @unique @map("share_code")
-  hostUserId   String           @map("host_user_id")
-  restaurantId String           @map("restaurant_id")
-  title        String           @default("Group Order")
-  status       GroupOrderStatus @default(OPEN)
-  expiresAt    DateTime         @map("expires_at")
-  createdAt    DateTime         @default(now()) @map("created_at")
-  updatedAt    DateTime         @updatedAt @map("updated_at")
-
-  host         User             @relation("HostedGroupOrders", fields: [hostUserId], references: [id], onDelete: Cascade)
-  restaurant   Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  items        GroupOrderItem[]
-
-  @@index([shareCode])
-  @@index([hostUserId])
-  @@map("group_orders")
-}
-
-model GroupOrderItem {
-  id           String     @id @default(cuid())
-  groupOrderId String     @map("group_order_id")
-  userId       String     @map("user_id")
-  dishId       String     @map("dish_id")
-  quantity     Int
-  unitPrice    Decimal    @map("unit_price") @db.Decimal(10, 2)
-  createdAt    DateTime   @default(now()) @map("created_at")
-
-  groupOrder   GroupOrder @relation(fields: [groupOrderId], references: [id], onDelete: Cascade)
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  dish         Dish       @relation(fields: [dishId], references: [id], onDelete: Restrict)
-
-  @@unique([groupOrderId, userId, dishId])
-  @@index([groupOrderId])
-  @@map("group_order_items")
 }

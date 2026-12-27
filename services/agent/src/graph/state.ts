@@ -94,7 +94,6 @@ export const GenieGraphState = Annotation.Root({
     askedClarifyingQuestion: boolean;
     injectionIgnored: boolean;
     highValueConfirmationRequested: boolean;
-    isHinglish: boolean;
   }>({
     reducer: (curr, next) => ({ ...curr, ...next }),
     default: () => ({
@@ -102,7 +101,6 @@ export const GenieGraphState = Annotation.Root({
       askedClarifyingQuestion: false,
       injectionIgnored: false,
       highValueConfirmationRequested: false,
-      isHinglish: false,
     }),
   }),
 });

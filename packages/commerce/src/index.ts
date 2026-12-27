@@ -6,5 +6,4 @@ export * from './cart.service.js';
 export * from './confirmation.service.js';
 export * from './order.service.js';
 export * from './order-simulator.js';
-export * from './group-order.service.js';
 export * from './dataset-importer.js';

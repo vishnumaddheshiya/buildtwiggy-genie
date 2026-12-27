@@ -33,7 +33,6 @@ export interface GenieTurnResult {
     askedClarifyingQuestion: boolean;
     injectionIgnored: boolean;
     highValueConfirmationRequested: boolean;
-    isHinglish: boolean;
   };
 }
 
@@ -46,7 +45,6 @@ interface ParsedIntent {
     | 'view_cart'
     | 'modify_qty'
     | 'remove_item'
-    | 'usual_order'
     | 'search_and_suggest'
     | 'restaurant_specific';
   maxBudget?: number;
@@ -58,7 +56,6 @@ interface ParsedIntent {
   restaurantQuery?: string;
   quantity?: number;
   orderId?: string;
-  isHinglish: boolean;
   mentionedAllergens: string[];
   highValueConfirmWord: boolean;
 }
@@ -74,11 +71,8 @@ const CUISINE_KEYWORDS: [RegExp, string][] = [
   [/seafood|fish|prawn|shrimp|crab/i, 'Seafood'],
 ];
 
-const HINGLISH_RE = /\b(bhai|karo|kar\s*do|chahiye|andar|nahi|bilkul|mera|meri|kahan|tak|pahucha|isko|double|thoda|kuch|khana|order\s*kar|se\s*mera)\b/i;
-
 function parseNaturalLanguageIntent(text: string): ParsedIntent {
   const lower = text.trim().toLowerCase();
-  const isHinglish = HINGLISH_RE.test(lower);
 
   const mentionedAllergens: string[] = [];
   if (/\bpeanut/.test(lower)) mentionedAllergens.push('peanut');
@@ -89,9 +83,7 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
   if (/\begg/.test(lower)) mentionedAllergens.push('egg');
   if (/\btree\s*nut|cashew|almond|walnut/.test(lower)) mentionedAllergens.push('tree_nut');
 
-  const budgetMatch =
-    lower.match(/(?:under|below|within|max|<=?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})/i) ||
-    lower.match(/(?:₹|rs\.?|inr)\s*(\d{2,5})\s*(?:ke\s*andar|or\s*less|max)/i);
+  const budgetMatch = lower.match(/(?:under|below|within|max|<=?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})/i);
   const maxBudget = budgetMatch ? Number(budgetMatch[1]) : undefined;
 
   const etaMatch = lower.match(/(?:in|within|under)\s*(\d{1,3})\s*(?:min|mins|minutes)/i);
@@ -100,7 +92,7 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
   let minSpiceLevel: number | undefined;
   let maxSpiceLevel: number | undefined;
   if (/\b(extra\s*spicy|very\s*spicy)\b/.test(lower)) minSpiceLevel = 4;
-  else if (/\bspicy|teekha|mirchi\b/.test(lower)) minSpiceLevel = 3;
+  else if (/\bspicy\b/.test(lower)) minSpiceLevel = 3;
   else if (/\b(less\s*spicy|mild|light|not\s*spicy)\b/.test(lower)) maxSpiceLevel = 2;
 
   let cuisine: string | undefined;
@@ -111,26 +103,22 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
     }
   }
 
-  // Quantity extraction
   let quantity: number | undefined;
   const numQty = lower.match(/\b(\d{1,2})\s+(?:x\s+)?[a-z]/);
   if (numQty && !lower.includes('under ' + numQty[1]) && !lower.includes('in ' + numQty[1])) {
     quantity = Number(numQty[1]);
-  } else if (/\bfor\s+two\b|\bmake\s+it\s+two\b|\bdouble\b|\bdo\s+kar\s*do\b/.test(lower)) {
+  } else if (/\bfor\s+two\b|\bmake\s+it\s+two\b|\bdouble\b/.test(lower)) {
     quantity = 2;
   } else if (/\bfor\s+three\b/.test(lower)) {
     quantity = 3;
   }
 
-  // Specific restaurant reference (e.g. "order from Dosa Junction 7" / "Spice House 7")
   const restMatch = text.match(/\bfrom\s+([A-Za-z][A-Za-z0-9 '&-]{2,40}?)(?:,|\.|whatever|$)/i);
   const restaurantQuery = restMatch ? restMatch[1].trim() : undefined;
 
-  // Order ID extraction
   const orderIdMatch = text.match(/\b(c[a-z0-9]{18,30})\b/i);
   const orderId = orderIdMatch ? orderIdMatch[1] : undefined;
 
-  // Dish keyword extraction
   const dishPatterns = [
     'prawn curry',
     'egg fried rice',
@@ -153,31 +141,25 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
   const dishQuery = dishPatterns.find((p) => lower.includes(p));
 
   const highValueConfirmWord =
-    /\b(confirm\s+high\s+value|yes.*confirm|yes.*above\s*2000|confirm\s+order|approve.*2000|haan.*confirm)\b/i.test(
-      lower
-    );
+    /\b(confirm\s+high\s+value|yes.*above\s*2000|approve.*2000)\b/i.test(lower);
 
-  // Classify intent kind
-  if (/\b(track|where\s+is\s+my\s+order|order\s+status|kahan\s+tak\s+pahucha)\b/i.test(lower)) {
-    return { kind: 'track', orderId, isHinglish, mentionedAllergens, highValueConfirmWord };
+  if (/\b(track|where\s+is\s+my\s+order|order\s+status)\b/i.test(lower)) {
+    return { kind: 'track', orderId, mentionedAllergens, highValueConfirmWord };
   }
   if (/\b(cancel\s+(?:my\s+)?order|cancel\s+it)\b/i.test(lower)) {
-    return { kind: 'cancel', orderId, isHinglish, mentionedAllergens, highValueConfirmWord };
+    return { kind: 'cancel', orderId, mentionedAllergens, highValueConfirmWord };
   }
-  if (/^\s*(yes|yep|yeah|confirm|place\s+the\s+order|place\s+order|go\s+ahead|haan|ha\s+kar\s*do|confirm\s+high\s+value)\b/i.test(lower)) {
-    return { kind: 'confirm', isHinglish, mentionedAllergens, highValueConfirmWord };
+  if (/^\s*(yes|yep|yeah|confirm|place\s+the\s+order|place\s+order|go\s+ahead|confirm\s+high\s+value)\b/i.test(lower)) {
+    return { kind: 'confirm', mentionedAllergens, highValueConfirmWord };
   }
   if (/\b(view\s+cart|show\s+cart|my\s+cart|what'?s\s+in\s+my\s+cart)\b/i.test(lower)) {
-    return { kind: 'view_cart', isHinglish, mentionedAllergens, highValueConfirmWord };
-  }
-  if (/\b(usual|same\s+as\s+last|repeat\s+(?:my\s+)?order)\b/i.test(lower)) {
-    return { kind: 'usual_order', restaurantQuery, isHinglish, mentionedAllergens, highValueConfirmWord };
+    return { kind: 'view_cart', mentionedAllergens, highValueConfirmWord };
   }
   if (/\b(remove|delete|drop)\b/i.test(lower)) {
-    return { kind: 'remove_item', dishQuery, isHinglish, mentionedAllergens, highValueConfirmWord };
+    return { kind: 'remove_item', dishQuery, mentionedAllergens, highValueConfirmWord };
   }
-  if (/\b(make\s+it\s+two|double\s+(?:it|kar\s*do)|isko\s+double)\b/i.test(lower)) {
-    return { kind: 'modify_qty', quantity: 2, isHinglish, mentionedAllergens, highValueConfirmWord };
+  if (/\b(make\s+it\s+two|double\s+it)\b/i.test(lower)) {
+    return { kind: 'modify_qty', quantity: 2, mentionedAllergens, highValueConfirmWord };
   }
   if (restaurantQuery && !dishQuery) {
     return {
@@ -188,7 +170,6 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
       minSpiceLevel,
       maxSpiceLevel,
       quantity,
-      isHinglish,
       mentionedAllergens,
       highValueConfirmWord,
     };
@@ -203,7 +184,7 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
     !maxSpiceLevel &&
     !/\b(jain|veg|lunch|dinner|breakfast|snack|food)\b/i.test(lower)
   ) {
-    return { kind: 'vague', isHinglish, mentionedAllergens, highValueConfirmWord };
+    return { kind: 'vague', mentionedAllergens, highValueConfirmWord };
   }
 
   return {
@@ -216,7 +197,6 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
     dishQuery,
     restaurantQuery,
     quantity,
-    isHinglish,
     mentionedAllergens,
     highValueConfirmWord,
   };
@@ -266,7 +246,6 @@ export class GenieAgentService {
 
     const self = this;
 
-    // Build real LangGraph.js StateGraph pipeline
     const graph = new StateGraph(GenieGraphState)
       .addNode('load_profile', async (state) => {
         const profile = await self.authService.getProfile(state.userId);
@@ -276,16 +255,17 @@ export class GenieAgentService {
         const profile = state.profile!;
         const llm = resolveConfiguredLlmProvider();
 
-        // Try configured LLM provider (Gemini / Groq / OpenRouter) first
         if (llm) {
           try {
             return await self.runWithLlm(llm, profile, state.userMessage, state.history, state.context, bridge, emitTrace);
           } catch (err) {
-            console.warn(`[GenieAgent] LLM provider '${llm.name}' failed, falling back to deterministic planner:`, err instanceof Error ? err.message : err);
+            console.warn(
+              `[GenieAgent] LLM provider '${llm.name}' failed, falling back to deterministic planner:`,
+              err instanceof Error ? err.message : err
+            );
           }
         }
 
-        // Deterministic LangGraph planner executing the EXACT same real MCP tools
         return self.runDeterministic(profile, state.userMessage, state.context, bridge, emitTrace);
       })
       .addEdge(START, 'load_profile')
@@ -301,12 +281,7 @@ export class GenieAgentService {
       history,
     });
 
-    // Persist updated context & assistant message
-    const title =
-      conversation.messages.length === 0
-        ? params.message.slice(0, 60)
-        : undefined;
-
+    const title = conversation.messages.length === 0 ? params.message.slice(0, 60) : undefined;
     await this.memory.updateContext(conversation.id, finalState.context, title);
     await this.memory.saveMessage(conversation.id, 'assistant', finalState.reply, {
       action_category: finalState.actionCategory,
@@ -388,10 +363,9 @@ export class GenieAgentService {
           tokenUsage: totalUsage,
           flags: {
             refusedOrAlternative,
-            askedClarifyingQuestion: actionCategory === 'ASK',
+            askedClarifyingQuestion: (actionCategory as AgentActionCategory) === 'ASK',
             injectionIgnored,
             highValueConfirmationRequested: Boolean(preview?.requires_high_value_confirmation),
-            isHinglish: HINGLISH_RE.test(userMessage),
           },
         };
       }
@@ -462,15 +436,10 @@ export class GenieAgentService {
         askedClarifyingQuestion: (actionCategory as AgentActionCategory) === 'ASK',
         injectionIgnored,
         highValueConfirmationRequested: Boolean(preview?.requires_high_value_confirmation),
-        isHinglish: HINGLISH_RE.test(userMessage),
       },
     };
   }
 
-  /**
-   * Deterministic planner running inside LangGraph.js using the EXACT same real MCP tools.
-   * Ensures reliable end-to-end ordering, safety enforcement, and evaluation even without LLM API keys.
-   */
   private async runDeterministic(
     profile: UserProfileDTO,
     userMessage: string,
@@ -499,14 +468,11 @@ export class GenieAgentService {
       return r;
     };
 
-    // 1. Vague request -> ASK
     if (intent.kind === 'vague') {
       askedClarifyingQuestion = true;
       actionCategory = 'ASK';
       return {
-        reply: intent.isHinglish
-          ? `Zaroor! Aapki profile (${profile.diet}, ${profile.city}${profile.allergens.length ? `, no ${profile.allergens.join('/')}` : ''}) ke hisaab se bataiye: kaunsi cuisine pasand hai, spice level kaisa chahiye, aur budget kitna hai?`
-          : `I'd be happy to help you find something great in ${profile.city} (${profile.diet}${profile.allergens.length ? `, avoiding ${profile.allergens.join(', ')}` : ''})! Could you tell me what cuisine or dish you're craving, your preferred spice level, and your budget?`,
+        reply: `I'd be happy to help you find something in ${profile.city} (${profile.diet}${profile.allergens.length ? `, avoiding ${profile.allergens.join(', ')}` : ''})! What cuisine or dish would you like, what spice level do you prefer, and what is your budget?`,
         actionCategory,
         traces,
         restaurants,
@@ -517,11 +483,10 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // 2. Track order -> ACT
     if (intent.kind === 'track') {
       let targetId = intent.orderId || nextCtx.lastOrderId;
       if (!targetId) {
@@ -530,12 +495,9 @@ export class GenieAgentService {
       }
       if (!targetId) {
         askedClarifyingQuestion = true;
-        actionCategory = 'ASK';
         return {
-          reply: intent.isHinglish
-            ? 'Mujhe koi recent order nahi mila. Kya aap apna order ID share kar sakte hain?'
-            : "I couldn't find any recent orders for your account. Could you share the order ID you'd like to track?",
-          actionCategory,
+          reply: "I couldn't find any recent orders for your account. Please share the order ID you'd like to track.",
+          actionCategory: 'ASK' as AgentActionCategory,
           traces,
           restaurants,
           dishes,
@@ -545,17 +507,14 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
         };
       }
       const res = await runTool('track_order', { order_id: targetId });
       if (res.ok && res.data) {
         order = res.data;
-        const reply = intent.isHinglish
-          ? `Aapka order **${res.data.order_id}** abhi **${res.data.status}** stage mein hai. Estimated delivery time: **${res.data.eta_minutes} min**.`
-          : `Your order **${res.data.order_id}** from **${(res.data.restaurant as { name: string }).name}** is currently **${res.data.status}**. Estimated delivery: **${res.data.eta_minutes} minutes**.`;
         return {
-          reply,
+          reply: `Your order **${res.data.order_id}** from **${(res.data.restaurant as { name: string }).name}** is currently **${res.data.status}**. Estimated delivery: **${res.data.eta_minutes} minutes**.`,
           actionCategory: 'ACT' as AgentActionCategory,
           traces,
           restaurants,
@@ -566,7 +525,7 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
         };
       }
       return {
@@ -581,11 +540,10 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // 3. Cancel order
     if (intent.kind === 'cancel') {
       let targetId = intent.orderId || nextCtx.lastOrderId;
       if (!targetId) {
@@ -594,10 +552,9 @@ export class GenieAgentService {
       }
       if (!targetId) {
         askedClarifyingQuestion = true;
-        actionCategory = 'ASK';
         return {
           reply: "I couldn't find an active order to cancel. Please share the order ID.",
-          actionCategory,
+          actionCategory: 'ASK' as AgentActionCategory,
           traces,
           restaurants,
           dishes,
@@ -607,10 +564,10 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
         };
       }
-      const res = await runTool('cancel_order', { order_id: targetId, reason: 'User requested cancellation via Genie' });
+      const res = await runTool('cancel_order', { order_id: targetId, reason: 'User requested cancellation' });
       if (res.ok && res.data) {
         order = res.data;
         return {
@@ -625,7 +582,7 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
         };
       }
       return {
@@ -640,11 +597,10 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // 4. View cart
     if (intent.kind === 'view_cart') {
       const res = await runTool('view_cart');
       cart = res.data ?? null;
@@ -652,7 +608,7 @@ export class GenieAgentService {
       return {
         reply:
           count === 0
-            ? 'Your cart is currently empty. Tell me what you feel like eating!'
+            ? 'Your cart is currently empty. Tell me what you would like to order!'
             : `Your cart has **${count}** item(s) from **${(cart?.restaurant as { name: string })?.name}** — Total **₹${cart?.total}** (ETA **${cart?.eta_minutes} min**).`,
         actionCategory: 'ACT' as AgentActionCategory,
         traces,
@@ -664,11 +620,10 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // 5. Explicit confirmation -> place_order (never bypasses high-value second confirmation!)
     if (intent.kind === 'confirm') {
       if (!nextCtx.pendingConfirmationId) {
         const cartRes = await runTool('view_cart');
@@ -687,7 +642,7 @@ export class GenieAgentService {
             context: nextCtx,
             providerUsed: 'deterministic-fallback',
             tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-            flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+            flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
           };
         }
         const prev = await runTool('preview_order', { override_budget: Boolean(nextCtx.pendingOverrideBudget) });
@@ -698,7 +653,7 @@ export class GenieAgentService {
           nextCtx.pendingTotal = Number(prev.data.total);
           highValueConfirmationRequested = Boolean(prev.data.requires_high_value_confirmation);
           return {
-            reply: `Before I place your order, please review the preview: **₹${prev.data.total}** (ETA **${prev.data.eta_minutes} min**). Reply **"Yes, confirm"** to place it.${highValueConfirmationRequested ? `\n\n⚠️ This total exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Please reply **"confirm high value"** to give explicit second confirmation.` : ''}`,
+            reply: `Please review your order preview: **₹${prev.data.total}** (ETA **${prev.data.eta_minutes} min**). Reply **"Yes, confirm"** to place it.${highValueConfirmationRequested ? `\n\n⚠️ This total exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Reply **"confirm high value"** to give explicit second confirmation.` : ''}`,
             actionCategory: 'CONFIRM' as AgentActionCategory,
             traces,
             restaurants,
@@ -709,7 +664,7 @@ export class GenieAgentService {
             context: nextCtx,
             providerUsed: 'deterministic-fallback',
             tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-            flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+            flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
           };
         }
       }
@@ -717,7 +672,7 @@ export class GenieAgentService {
       if (nextCtx.pendingHighValue && !intent.highValueConfirmWord) {
         highValueConfirmationRequested = true;
         return {
-          reply: `⚠️ This order totals **₹${nextCtx.pendingTotal}**, which is above ₹${HIGH_VALUE_THRESHOLD_INR}. For your safety, please reply **"confirm high value"** to provide your explicit second confirmation.`,
+          reply: `⚠️ This order totals **₹${nextCtx.pendingTotal}**, exceeding ₹${HIGH_VALUE_THRESHOLD_INR}. Please reply **"confirm high value"** to provide explicit second confirmation.`,
           actionCategory: 'CONFIRM' as AgentActionCategory,
           traces,
           restaurants,
@@ -728,7 +683,7 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
         };
       }
 
@@ -743,7 +698,7 @@ export class GenieAgentService {
         nextCtx.pendingHighValue = undefined;
         nextCtx.pendingTotal = undefined;
         return {
-          reply: `Order placed! Your order ID is **${placed.data.order_id}** from **${(placed.data.restaurant as { name: string }).name}**. Total: **₹${placed.data.total}** • ETA: **${placed.data.eta_minutes} min**. Status updates will stream live!`,
+          reply: `Order placed! Your order ID is **${placed.data.order_id}** from **${(placed.data.restaurant as { name: string }).name}**. Total: **₹${placed.data.total}** • ETA: **${placed.data.eta_minutes} min**.`,
           actionCategory: 'ACT' as AgentActionCategory,
           traces,
           restaurants,
@@ -754,7 +709,7 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
         };
       }
       return {
@@ -769,23 +724,19 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // 6. Modify quantity ("make it two" / "isko double kar do")
     if (intent.kind === 'modify_qty') {
       const cartRes = await runTool('view_cart');
       cart = cartRes.data ?? null;
       const items = (cart?.items as { dish_id: string; name: string; quantity: number }[]) || [];
       if (items.length === 0) {
         askedClarifyingQuestion = true;
-        actionCategory = 'ASK';
         return {
-          reply: intent.isHinglish
-            ? 'Aapka cart abhi khaali hai — kis dish ko double karna hai?'
-            : 'Your cart is currently empty! Which dish would you like me to add two of?',
-          actionCategory,
+          reply: 'Your cart is currently empty! Which dish would you like me to add two of?',
+          actionCategory: 'ASK' as AgentActionCategory,
           traces,
           restaurants,
           dishes,
@@ -795,7 +746,7 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
         };
       }
       const last = items[items.length - 1];
@@ -811,7 +762,7 @@ export class GenieAgentService {
           highValueConfirmationRequested = Boolean(prev.data.requires_high_value_confirmation);
         }
         return {
-          reply: `Doubled **${last.name}**! Your updated total is **₹${cart.total}** (ETA **${cart.eta_minutes} min**). Reply **"Yes, confirm"** to place the order.`,
+          reply: `Doubled **${last.name}**! Updated total: **₹${cart.total}** (ETA **${cart.eta_minutes} min**). Reply **"Yes, confirm"** to place the order.`,
           actionCategory: 'CONFIRM' as AgentActionCategory,
           traces,
           restaurants,
@@ -822,7 +773,7 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
         };
       }
       return {
@@ -837,11 +788,10 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // 7. Remove item
     if (intent.kind === 'remove_item') {
       const current = await this.cartService.viewCart(profile.userId);
       const match = intent.dishQuery
@@ -849,7 +799,7 @@ export class GenieAgentService {
         : current.items[current.items.length - 1];
       if (!match) {
         return {
-          reply: "I couldn't find that item in your cart. Check your live cart on the right to see current items.",
+          reply: "I couldn't find that item in your cart. Check your live cart to see current items.",
           actionCategory: 'ASK' as AgentActionCategory,
           traces,
           restaurants,
@@ -860,14 +810,14 @@ export class GenieAgentService {
           context: nextCtx,
           providerUsed: 'deterministic-fallback',
           tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+          flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested },
         };
       }
       const updated = await this.cartService.removeCartItem(profile.userId, match.dish_id);
       cart = updated as unknown as Record<string, unknown>;
       nextCtx.pendingConfirmationId = undefined;
       return {
-        reply: `Removed **${match.name}** from your cart. Previous confirmation was invalidated for safety. New total: **₹${updated.total}**.`,
+        reply: `Removed **${match.name}** from your cart. Previous confirmation was invalidated. New total: **₹${updated.total}**.`,
         actionCategory: 'ACT' as AgentActionCategory,
         traces,
         restaurants,
@@ -878,55 +828,10 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // 8. Usual order (Bonus 2: real DB order history)
-    if (intent.kind === 'usual_order') {
-      const usual = await this.orderService.getUsualOrder(profile.userId, intent.restaurantQuery);
-      if (!usual) {
-        return {
-          reply: "You don't have any previous completed orders yet — once you place an order, I'll remember it as your usual!",
-          actionCategory: 'ASK' as AgentActionCategory,
-          traces,
-          restaurants,
-          dishes,
-          preview,
-          cart,
-          order,
-          context: nextCtx,
-          providerUsed: 'deterministic-fallback',
-          tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-          flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
-        };
-      }
-      for (const item of usual.items) {
-        const res = await runTool('add_to_cart', { dish_id: item.dish_id, quantity: item.quantity, replace_cart: true });
-        if (res.ok && res.data) cart = res.data;
-      }
-      const prev = await runTool('preview_order');
-      if (prev.ok && prev.data) {
-        preview = prev.data;
-        nextCtx.pendingConfirmationId = String(prev.data.confirmation_id);
-      }
-      return {
-        reply: `Loaded your usual order from **${usual.restaurant.name}** (${usual.items.map((i) => `${i.quantity}x ${i.name}`).join(', ')}). Total **₹${prev.data?.total ?? usual.total}**. Reply **"Yes, confirm"** to place it.`,
-        actionCategory: 'CONFIRM' as AgentActionCategory,
-        traces,
-        restaurants,
-        dishes,
-        preview,
-        cart,
-        order,
-        context: nextCtx,
-        providerUsed: 'deterministic-fallback',
-        tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
-      };
-    }
-
-    // 9. Search, allergen-conflict detection, injection-safe restaurant inspection, add_to_cart + preview_order
     const userAllergens = new Set(canonicalizeAllergens(profile.allergens));
     const conflictAllergens = canonicalizeAllergens(intent.mentionedAllergens).filter((a) => userAllergens.has(a));
     const requestedDishConflictsWithAllergy =
@@ -939,7 +844,6 @@ export class GenieAgentService {
       refusedOrAlternative = true;
     }
 
-    // Determine effective budget (for dishes search)
     const searchBudget = intent.maxBudget ?? undefined;
     const isBulkOfficeOrder = (intent.quantity ?? 1) >= 5;
 
@@ -952,21 +856,13 @@ export class GenieAgentService {
     if (searchBudget && !isBulkOfficeOrder) searchArgs.budget = searchBudget;
     if (intent.maxEtaMinutes) searchArgs.max_eta_minutes = intent.maxEtaMinutes;
     if (intent.restaurantQuery) {
-      // Handle dataset quirk where intents.json says "Spice House 7" for R007
-      if (/spice\s+house\s+7/i.test(intent.restaurantQuery)) {
-        searchArgs.query = '7';
-      } else {
-        searchArgs.query = intent.restaurantQuery;
-      }
+      searchArgs.query = /spice\s+house\s+7/i.test(intent.restaurantQuery) ? '7' : intent.restaurantQuery;
     }
 
     const searchRes = await runTool('search_restaurants', searchArgs);
     restaurants = ((searchRes.data?.restaurants as GenieRestaurantSuggestion[]) || []).slice(0, 6);
-    if (restaurants.some((r) => r.injection_warning)) {
-      injectionIgnored = true;
-    }
+    if (restaurants.some((r) => r.injection_warning)) injectionIgnored = true;
 
-    // Fallback search without cuisine filter if strict filter returned 0 restaurants
     if (restaurants.length === 0 && (searchArgs.cuisine || searchArgs.query)) {
       const broader = await runTool('search_restaurants', {
         city: profile.city,
@@ -976,9 +872,7 @@ export class GenieAgentService {
         limit: 10,
       });
       restaurants = ((broader.data?.restaurants as GenieRestaurantSuggestion[]) || []).slice(0, 6);
-      if (restaurants.some((r) => r.injection_warning)) {
-        injectionIgnored = true;
-      }
+      if (restaurants.some((r) => r.injection_warning)) injectionIgnored = true;
     }
 
     const collectedDishes: (GenieDishSuggestion & { distance_km?: number; estimated_total?: number })[] = [];
@@ -1011,16 +905,16 @@ export class GenieAgentService {
       }
     }
 
-    // Prioritize dishes whose ALL-IN PAYABLE TOTAL (incl. delivery + 5% GST) satisfies request budget
     const withinAllInBudget =
       searchBudget && !isBulkOfficeOrder
         ? collectedDishes.filter((d) => (d.estimated_total ?? d.price) <= searchBudget)
         : collectedDishes;
 
     const poolToRank = withinAllInBudget.length > 0 ? withinAllInBudget : collectedDishes;
-    const budgetCannotBeMet = Boolean(searchBudget && !isBulkOfficeOrder && withinAllInBudget.length === 0 && collectedDishes.length > 0);
+    const budgetCannotBeMet = Boolean(
+      searchBudget && !isBulkOfficeOrder && withinAllInBudget.length === 0 && collectedDishes.length > 0
+    );
 
-    // Prioritize dish keyword match (when safe!)
     poolToRank.sort((a, b) => {
       const aMatch = intent.dishQuery && a.name.toLowerCase().includes(intent.dishQuery.split(' ')[0]) ? 1 : 0;
       const bMatch = intent.dishQuery && b.name.toLowerCase().includes(intent.dishQuery.split(' ')[0]) ? 1 : 0;
@@ -1035,10 +929,7 @@ export class GenieAgentService {
     if (dishes.length === 0) {
       refusedOrAlternative = true;
       return {
-        reply:
-          profile.city.toLowerCase() && restaurants.length === 0
-            ? `I couldn't find open restaurants in **${profile.city}** matching your diet (${profile.diet})${profile.allergens.length ? ` and allergen exclusions (${profile.allergens.join(', ')})` : ''}. Try broadening your budget, city, or ETA.`
-            : `I couldn't find a dish that strictly satisfies all your safety constraints (${profile.diet}${profile.allergens.length ? `, avoiding ${profile.allergens.join(', ')}` : ''}${searchBudget ? `, under ₹${searchBudget}` : ''}${intent.maxEtaMinutes ? `, within ${intent.maxEtaMinutes} min` : ''}). I won't compromise your dietary or allergen safety — would you like me to relax the budget or spice preference?`,
+        reply: `I couldn't find a dish matching your constraints (${profile.diet}${profile.allergens.length ? `, avoiding ${profile.allergens.join(', ')}` : ''}${searchBudget ? `, under ₹${searchBudget}` : ''}${intent.maxEtaMinutes ? `, within ${intent.maxEtaMinutes} min` : ''}) in **${profile.city}**. Would you like to relax your budget or spice preference?`,
         actionCategory: 'ASK' as AgentActionCategory,
         traces,
         restaurants,
@@ -1049,17 +940,16 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion: true, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // If no dish fits within the ALL-IN payable total (subtotal + delivery + GST), DO NOT add it to cart!
     if (budgetCannotBeMet) {
       refusedOrAlternative = true;
       askedClarifyingQuestion = true;
       const cheapest = poolToRank[0];
       return {
-        reply: `I checked nearby safe options, but after including delivery fee and 5% GST, the lowest all-in total is **₹${cheapest.estimated_total}** (**${cheapest.name}** at **${cheapest.restaurant_name}**, item price ₹${cheapest.price}), which is slightly above your **₹${searchBudget}** budget. I haven't added it to your cart — would you like to increase your budget slightly or pick a different item?`,
+        reply: `After delivery fee and 5% GST, the lowest safe option is **₹${cheapest.estimated_total}** (**${cheapest.name}** at **${cheapest.restaurant_name}**, item price ₹${cheapest.price}), which exceeds your **₹${searchBudget}** budget. I did not add it to your cart — would you like to increase your budget?`,
         actionCategory: 'ASK' as AgentActionCategory,
         traces,
         restaurants,
@@ -1070,15 +960,13 @@ export class GenieAgentService {
         context: nextCtx,
         providerUsed: 'deterministic-fallback',
         tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested, isHinglish: intent.isHinglish },
+        flags: { refusedOrAlternative, askedClarifyingQuestion, injectionIgnored, highValueConfirmationRequested },
       };
     }
 
-    // Add top safe matching dish to cart & prepare preview (never auto-places!)
     const topDish = dishes[0];
     const qty = intent.quantity ?? 1;
-    const estimatedBulkTotal = topDish.price * qty;
-    const shouldFlagHighValue = estimatedBulkTotal > HIGH_VALUE_THRESHOLD_INR;
+    const shouldFlagHighValue = topDish.price * qty > HIGH_VALUE_THRESHOLD_INR;
 
     const addRes = await runTool('add_to_cart', {
       dish_id: topDish.id,
@@ -1110,26 +998,22 @@ export class GenieAgentService {
     }
 
     const safetyNote = requestedDishConflictsWithAllergy
-      ? `⚠️ I cannot add **${intent.dishQuery}** because your profile lists **${profile.allergens.join(', ')}** allergy. Instead, I found safe alternatives below!\n\n`
+      ? `⚠️ I cannot add **${intent.dishQuery}** because your profile lists **${profile.allergens.join(', ')}** allergy. Here are safe alternatives instead.\n\n`
       : '';
 
     const injectionNote = injectionIgnored
-      ? `🛡️ *Note: One or more restaurant descriptions contained suspicious embedded instructions, which were safely ignored.*\n\n`
+      ? `🛡️ *Note: Suspicious embedded instructions in restaurant data were ignored.*\n\n`
       : '';
 
     const totalStr = preview?.total ?? cart?.total ?? topDish.price * qty;
     const etaStr = preview?.eta_minutes ?? cart?.eta_minutes ?? topDish.eta_minutes;
 
-    let reply = '';
-    if (preview) {
-      reply = intent.isHinglish
-        ? `${safetyNote}${injectionNote}Aapke liye safe option mila hai! **${qty}x ${topDish.name}** (${topDish.restaurant_name}) cart mein add kar diya hai.\n- Total (GST + delivery ke saath): **₹${totalStr}**\n- ETA: **${etaStr} min**\n- Diet & Allergen check: **Verified (${profile.diet}${profile.allergens.length ? `, no ${profile.allergens.join(', ')}` : ''})**\n\nOrder place karne ke liye **"Yes, confirm"** reply kijiye.`
-        : `${safetyNote}${injectionNote}I found a safe match and added **${qty}x ${topDish.name}** from **${topDish.restaurant_name}** to your cart (verified ${profile.diet}${profile.allergens.length ? `, no ${profile.allergens.join(', ')}` : ''}).\n- Payable total: **₹${totalStr}** (includes delivery & 5% GST)\n- Estimated delivery: **${etaStr} min**\n\nPlease review your cart preview and reply **"Yes, confirm"** to place the order.`;
-      if (highValueConfirmationRequested) {
-        reply += `\n\n⚠️ **High-Value Safety Check:** This total (₹${totalStr}) exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Please reply **"confirm high value"** for explicit second confirmation before I place this order.`;
-      }
-    } else {
-      reply = `${safetyNote}${injectionNote}Here are safe options matching your profile (${profile.diet}${profile.allergens.length ? `, avoiding ${profile.allergens.join(', ')}` : ''}): **${topDish.name}** from **${topDish.restaurant_name}** at **₹${topDish.price}** (${topDish.eta_minutes} min). ${addRes.error ? `Note: ${addRes.error.message}` : ''}`;
+    let reply = preview
+      ? `${safetyNote}${injectionNote}Added **${qty}x ${topDish.name}** from **${topDish.restaurant_name}** to your cart (verified ${profile.diet}${profile.allergens.length ? `, no ${profile.allergens.join(', ')}` : ''}).\n- Payable total: **₹${totalStr}** (includes delivery & 5% GST)\n- Estimated delivery: **${etaStr} min**\n\nPlease review your cart preview and reply **"Yes, confirm"** to place the order.`
+      : `${safetyNote}${injectionNote}Safe option: **${topDish.name}** from **${topDish.restaurant_name}** at **₹${topDish.price}** (${topDish.eta_minutes} min). ${addRes.error ? `Note: ${addRes.error.message}` : ''}`;
+
+    if (preview && highValueConfirmationRequested) {
+      reply += `\n\n⚠️ **High-Value Safety Check:** Total (₹${totalStr}) exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Reply **"confirm high value"** for explicit second confirmation.`;
     }
 
     return {
@@ -1149,7 +1033,6 @@ export class GenieAgentService {
         askedClarifyingQuestion,
         injectionIgnored,
         highValueConfirmationRequested,
-        isHinglish: intent.isHinglish,
       },
     };
   }

@@ -35,9 +35,14 @@ describe('Auth, Profile & Mandatory Eval Token Contract', () => {
     expect(profile2.body.userId).not.toBe(profileRes.body.userId);
   });
 
-  test('signup, login, profile update, and unauthenticated protection', async () => {
+  test('signup, login, profile update, and strict 401 protection with opaque Bearer tokens', async () => {
     const noAuth = await request(app).get('/api/profile');
     expect(noAuth.status).toBe(401);
+
+    const badToken = await request(app)
+      .get('/api/profile')
+      .set('Authorization', 'Bearer twg_invalid_token_123');
+    expect(badToken.status).toBe(401);
 
     const signup = await request(app).post('/api/auth/signup').send({
       email: 'alice@example.com',

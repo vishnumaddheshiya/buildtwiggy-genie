@@ -6,7 +6,6 @@ import {
   AuthService,
   CartService,
   ConfirmationService,
-  GroupOrderService,
   OrderService,
   RestaurantService,
 } from '@twiggy/commerce';
@@ -17,8 +16,6 @@ import { createAuthRoutes } from './routes/auth.routes.js';
 import { createCartRoutes } from './routes/cart.routes.js';
 import { createChatRoutes } from './routes/chat.routes.js';
 import { createEvalRoutes } from './routes/eval.routes.js';
-import { createEventsRoutes } from './routes/events.routes.js';
-import { createGroupOrderRoutes } from './routes/group-order.routes.js';
 import { createOrderRoutes } from './routes/order.routes.js';
 import { createProfileRoutes } from './routes/profile.routes.js';
 import { createRestaurantRoutes } from './routes/restaurant.routes.js';
@@ -31,7 +28,6 @@ export function createApp(db: PrismaClient): Express {
   const cartService = new CartService(db);
   const confirmationService = new ConfirmationService(db);
   const orderService = new OrderService(db);
-  const groupOrderService = new GroupOrderService(db);
   const agentService = new GenieAgentService(db);
 
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
@@ -49,6 +45,7 @@ export function createApp(db: PrismaClient): Express {
     res.json({
       status: 'ok',
       service: 'buildtwiggy-genie-api',
+      auth_mode: 'opaque-bearer-session',
       mcp_endpoint: '/mcp',
       mcp_tools: MCP_TOOL_NAMES,
       llm_provider: process.env.LLM_PROVIDER || 'gemini',
@@ -59,18 +56,16 @@ export function createApp(db: PrismaClient): Express {
     });
   });
 
-  // Official MCP Streamable HTTP endpoint (authenticated via Bearer JWT)
+  // Official MCP Streamable HTTP endpoint (authenticated via opaque Bearer token)
   app.use('/mcp', createMcpRouter(db));
 
-  // REST Commerce & Auth APIs
+  // Mandatory REST Auth, Eval & Commerce APIs (M1–M4)
   app.use('/api/auth', createAuthRoutes(authService));
   app.use('/api/profile', createProfileRoutes(authService));
   app.use('/api/eval', createEvalRoutes(authService));
   app.use('/api', createRestaurantRoutes(restaurantService, authService));
   app.use('/api/cart', createCartRoutes(cartService, authService));
   app.use('/api/orders', createOrderRoutes(orderService, confirmationService, authService));
-  app.use('/api/group-orders', createGroupOrderRoutes(groupOrderService, authService));
-  app.use('/api/events', createEventsRoutes(authService));
   app.use('/api', createChatRoutes(agentService, authService));
 
   app.use((_req, res) => {

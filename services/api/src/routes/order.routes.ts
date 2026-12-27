@@ -47,16 +47,6 @@ export function createOrderRoutes(
   );
 
   router.get(
-    '/usual',
-    auth,
-    asyncHandler(async (req, res) => {
-      const q = typeof req.query.restaurant === 'string' ? req.query.restaurant : undefined;
-      const usual = await orderService.getUsualOrder(req.auth!.userId, q);
-      res.json({ order: usual });
-    })
-  );
-
-  router.get(
     '/:id',
     auth,
     asyncHandler(async (req, res) => {

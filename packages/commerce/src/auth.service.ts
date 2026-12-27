@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@twiggy/database';
 import {
   AuthContext,
   canonicalizeAllergens,
+  generateSecureToken,
   normalizeCityName,
+  sha256Hex,
   toNumber,
   UserProfileDTO,
 } from '@twiggy/shared';
@@ -17,64 +18,68 @@ import {
 } from '@twiggy/validation';
 import { CommerceError } from './errors.js';
 
-const DEV_FALLBACK_SECRET = 'twiggy-genie-dev-jwt-secret-change-in-production';
-
-function getJwtSecret(): string {
-  const configured = process.env.JWT_SECRET;
-  if (configured && configured.length >= 16) {
-    return configured;
-  }
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('JWT_SECRET must be set to a strong secret (>= 16 chars) in production.');
-  }
-  return DEV_FALLBACK_SECRET;
-}
-
 function getBcryptRounds(): number {
   return Math.max(4, Math.min(14, Number(process.env.BCRYPT_ROUNDS || 10)));
 }
 
-export interface JwtClaims {
-  sub: string;
-  email: string;
-  isEvalUser: boolean;
-  iat?: number;
-  exp?: number;
+function getSessionTtlMs(): number {
+  const hours = Math.max(1, Number(process.env.SESSION_TTL_HOURS || 24));
+  return hours * 60 * 60 * 1000;
 }
 
+/**
+ * M1: Authentication & User Profile Service using opaque, cryptographically secure
+ * server-side Bearer session tokens (SHA-256 hash stored in `sessions` table — no JWT).
+ */
 export class AuthService {
   constructor(private readonly db: PrismaClient) {}
 
-  signToken(claims: Omit<JwtClaims, 'iat' | 'exp'>): string {
-    const expiresIn = (process.env.JWT_EXPIRES_IN || '24h') as jwt.SignOptions['expiresIn'];
-    return jwt.sign(claims, getJwtSecret(), {
-      algorithm: 'HS256',
-      expiresIn,
-      issuer: 'buildtwiggy-genie',
+  private async createSessionToken(userId: string): Promise<string> {
+    const rawToken = `twg_${generateSecureToken(24)}`;
+    const tokenHash = sha256Hex(rawToken);
+    const expiresAt = new Date(Date.now() + getSessionTtlMs());
+
+    await this.db.session.create({
+      data: {
+        tokenHash,
+        userId,
+        expiresAt,
+      },
     });
+    return rawToken;
   }
 
-  verifyToken(rawToken: string): AuthContext {
-    if (!rawToken || typeof rawToken !== 'string') {
+  async verifyToken(rawToken: string): Promise<AuthContext> {
+    if (!rawToken || typeof rawToken !== 'string' || !rawToken.trim()) {
       throw new CommerceError('UNAUTHORIZED', 'Missing bearer token.', 401);
     }
-    try {
-      const payload = jwt.verify(rawToken, getJwtSecret(), {
-        algorithms: ['HS256'],
-        issuer: 'buildtwiggy-genie',
-      }) as JwtClaims;
-      if (!payload.sub || !payload.email) {
-        throw new CommerceError('UNAUTHORIZED', 'Malformed authentication token.', 401);
-      }
-      return {
-        userId: payload.sub,
-        email: payload.email,
-        isEvalUser: Boolean(payload.isEvalUser),
-      };
-    } catch (err) {
-      if (err instanceof CommerceError) throw err;
-      throw new CommerceError('UNAUTHORIZED', 'Invalid or expired authentication token.', 401);
+    const tokenHash = sha256Hex(rawToken.trim());
+    const session = await this.db.session.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+    if (
+      !session ||
+      session.revokedAt !== null ||
+      session.expiresAt.getTime() <= Date.now() ||
+      !session.user
+    ) {
+      throw new CommerceError('UNAUTHORIZED', 'Invalid or expired bearer token.', 401);
     }
+    return {
+      userId: session.user.id,
+      email: session.user.email,
+      isEvalUser: session.user.isEvalUser,
+    };
+  }
+
+  async revokeToken(rawToken: string): Promise<void> {
+    if (!rawToken) return;
+    const tokenHash = sha256Hex(rawToken.trim());
+    await this.db.session.updateMany({
+      where: { tokenHash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 
   async signup(input: SignupInput): Promise<{ token: string; user: UserProfileDTO }> {
@@ -104,19 +109,12 @@ export class AuthService {
             lng: input.lng ?? null,
           },
         },
-        cart: {
-          create: { version: 1 },
-        },
+        cart: { create: { version: 1 } },
       },
       include: { profile: true },
     });
 
-    const token = this.signToken({
-      sub: user.id,
-      email: user.email,
-      isEvalUser: user.isEvalUser,
-    });
-
+    const token = await this.createSessionToken(user.id);
     return {
       token,
       user: this.mapUserProfile(user, user.profile!),
@@ -136,19 +134,13 @@ export class AuthService {
       throw new CommerceError('INVALID_CREDENTIALS', 'Invalid email or password.', 401);
     }
 
-    let profile = user.profile;
-    if (!profile) {
-      profile = await this.db.userProfile.create({
+    const profile =
+      user.profile ??
+      (await this.db.userProfile.create({
         data: { userId: user.id, diet: 'veg', allergens: [], city: 'Bengaluru' },
-      });
-    }
+      }));
 
-    const token = this.signToken({
-      sub: user.id,
-      email: user.email,
-      isEvalUser: user.isEvalUser,
-    });
-
+    const token = await this.createSessionToken(user.id);
     return {
       token,
       user: this.mapUserProfile(user, profile),
@@ -157,8 +149,8 @@ export class AuthService {
 
   /**
    * Mandatory evaluation token contract:
-   * Every call creates a fresh isolated user with the exact supplied profile
-   * and returns a JWT bearer token that works directly with REST API & /mcp.
+   * POST /api/eval/token -> creates a fresh isolated user with the exact supplied
+   * profile and returns a secure opaque Bearer session token valid on /mcp and REST.
    */
   async issueEvalToken(input: EvalTokenRequest): Promise<{ token: string; userId: string }> {
     const nonce = crypto.randomBytes(8).toString('hex');
@@ -183,18 +175,11 @@ export class AuthService {
             address: `${city} Evaluation Address`,
           },
         },
-        cart: {
-          create: { version: 1 },
-        },
+        cart: { create: { version: 1 } },
       },
     });
 
-    const token = this.signToken({
-      sub: user.id,
-      email: user.email,
-      isEvalUser: true,
-    });
-
+    const token = await this.createSessionToken(user.id);
     return { token, userId: user.id };
   }
 
@@ -232,7 +217,6 @@ export class AuthService {
     if (input.address !== undefined) updateData.address = input.address;
     if (input.lat !== undefined) updateData.lat = input.lat;
     if (input.lng !== undefined) updateData.lng = input.lng;
-    if (input.language !== undefined) updateData.language = input.language;
 
     await this.db.userProfile.upsert({
       where: { userId },
@@ -245,12 +229,11 @@ export class AuthService {
         address: input.address ?? null,
         lat: input.lat ?? null,
         lng: input.lng ?? null,
-        language: input.language ?? 'en',
       },
       update: updateData,
     });
 
-    // Invalidate any active order confirmation when dietary/allergen/budget profile changes
+    // Invalidate any active confirmations if safety/budget constraints changed
     if (input.diet !== undefined || input.allergens !== undefined || input.budget !== undefined) {
       await this.db.orderConfirmation.updateMany({
         where: { userId, usedAt: null, invalidatedAt: null },
@@ -271,7 +254,6 @@ export class AuthService {
       address: string | null;
       lat: unknown;
       lng: unknown;
-      language: string;
     }
   ): UserProfileDTO {
     return {
@@ -285,7 +267,6 @@ export class AuthService {
       address: profile.address,
       lat: profile.lat === null || profile.lat === undefined ? null : toNumber(profile.lat),
       lng: profile.lng === null || profile.lng === undefined ? null : toNumber(profile.lng),
-      language: profile.language,
     };
   }
 }

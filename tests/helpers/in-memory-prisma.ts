@@ -57,6 +57,7 @@ function matchesWhere(row: Row, where?: Row): boolean {
 export function createInMemoryPrisma(seedDataset = true): PrismaClient {
   const tables = {
     users: new Map<string, Row>(),
+    sessions: new Map<string, Row>(),
     userProfiles: new Map<string, Row>(),
     restaurants: new Map<string, Row>(),
     dishes: new Map<string, Row>(),
@@ -68,8 +69,6 @@ export function createInMemoryPrisma(seedDataset = true): PrismaClient {
     conversations: new Map<string, Row>(),
     messages: new Map<string, Row>(),
     toolExecutions: new Map<string, Row>(),
-    groupOrders: new Map<string, Row>(),
-    groupOrderItems: new Map<string, Row>(),
   };
 
   if (seedDataset) {
@@ -141,25 +140,37 @@ export function createInMemoryPrisma(seedDataset = true): PrismaClient {
     return out;
   }
 
-  function hydrateGroup(g: Row | undefined, include?: Row) {
-    if (!g) return null;
-    const out: Row = { ...g };
-    if (include?.restaurant) out.restaurant = tables.restaurants.get(g.restaurantId) ?? null;
-    if (include?.items) {
-      out.items = [...tables.groupOrderItems.values()]
-        .filter((i) => i.groupOrderId === g.id)
-        .map((i) => ({
-          ...i,
-          dish: tables.dishes.get(i.dishId) ?? null,
-          user: tables.users.get(i.userId) ?? null,
-        }));
-    }
-    return out;
-  }
-
   const client: any = {
     $transaction: async (fn: (tx: any) => Promise<any>) => fn(client),
     $disconnect: async () => {},
+    session: {
+      findUnique: async ({ where, include }: Row) => {
+        const s = where.id
+          ? tables.sessions.get(where.id)
+          : [...tables.sessions.values()].find((x) => x.tokenHash === where.tokenHash);
+        if (!s) return null;
+        return {
+          ...s,
+          ...(include?.user ? { user: tables.users.get(s.userId) ?? null } : {}),
+        };
+      },
+      create: async ({ data }: Row) => {
+        const id = cid();
+        const row = { id, revokedAt: null, ...data, createdAt: new Date() };
+        tables.sessions.set(id, row);
+        return { ...row };
+      },
+      updateMany: async ({ where, data }: Row) => {
+        let count = 0;
+        for (const s of tables.sessions.values()) {
+          if (matchesWhere(s, where)) {
+            Object.assign(s, data);
+            count++;
+          }
+        }
+        return { count };
+      },
+    },
     user: {
       findUnique: async ({ where, include }: Row) => {
         const u = where.id
@@ -462,35 +473,6 @@ export function createInMemoryPrisma(seedDataset = true): PrismaClient {
         const id = cid();
         const row = { id, ...data, createdAt: new Date() };
         tables.toolExecutions.set(id, row);
-        return { ...row };
-      },
-    },
-    groupOrder: {
-      findUnique: async ({ where, include }: Row) => {
-        const g = [...tables.groupOrders.values()].find((x) => x.shareCode === where.shareCode);
-        return hydrateGroup(g, include);
-      },
-      create: async ({ data, include }: Row) => {
-        const id = cid();
-        const row = { id, ...data, createdAt: new Date(), updatedAt: new Date() };
-        tables.groupOrders.set(id, row);
-        return hydrateGroup(row, include);
-      },
-    },
-    groupOrderItem: {
-      upsert: async ({ where, create, update }: Row) => {
-        const key = where.groupOrderId_userId_dishId;
-        const existing = [...tables.groupOrderItems.values()].find(
-          (i) => i.groupOrderId === key.groupOrderId && i.userId === key.userId && i.dishId === key.dishId
-        );
-        if (existing) {
-          if (update.quantity?.increment) existing.quantity += update.quantity.increment;
-          if (update.unitPrice) existing.unitPrice = update.unitPrice;
-          return { ...existing };
-        }
-        const id = cid();
-        const row = { id, ...create, createdAt: new Date() };
-        tables.groupOrderItems.set(id, row);
         return { ...row };
       },
     },

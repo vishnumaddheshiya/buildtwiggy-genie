@@ -20,8 +20,7 @@ export type CommerceErrorCode =
   | 'CONFIRMATION_WRONG_USER'
   | 'CART_MODIFIED'
   | 'HIGH_VALUE_CONFIRMATION_REQUIRED'
-  | 'CANCELLATION_NOT_ALLOWED'
-  | 'GROUP_ORDER_CLOSED';
+  | 'CANCELLATION_NOT_ALLOWED';
 
 export class CommerceError extends Error {
   public readonly code: CommerceErrorCode;

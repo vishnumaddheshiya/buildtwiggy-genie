@@ -7,7 +7,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   Trash2,
-  Users,
 } from 'lucide-react';
 import { CartData, OrderPreview } from '../types';
 import { Badge, Button } from './ui/primitives';
@@ -21,7 +20,6 @@ export const LiveCart: React.FC<{
   onClear: () => void;
   onPreview: () => void;
   onConfirmPlace: (confirmationId: string, confirmHighValue: boolean) => void;
-  onOpenGroupOrder: () => void;
 }> = ({
   cart,
   preview,
@@ -31,7 +29,6 @@ export const LiveCart: React.FC<{
   onClear,
   onPreview,
   onConfirmPlace,
-  onOpenGroupOrder,
 }) => {
   const [highValueAck, setHighValueAck] = useState(false);
 
@@ -55,24 +52,14 @@ export const LiveCart: React.FC<{
           </div>
         </div>
         {!isEmpty && (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onOpenGroupOrder}
-              title="Start group order"
-              className="rounded-lg p-1.5 text-ink-muted hover:bg-ink/5 hover:text-ink"
-            >
-              <Users className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClear}
-              title="Clear cart"
-              className="rounded-lg p-1.5 text-ink-muted hover:bg-rose-50 hover:text-rose-600"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClear}
+            title="Clear cart"
+            className="rounded-lg p-1.5 text-ink-muted hover:bg-rose-50 hover:text-rose-600"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
         )}
       </div>
 

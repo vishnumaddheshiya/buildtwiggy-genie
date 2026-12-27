@@ -110,7 +110,6 @@ export class CartService {
       address: profile.address,
       lat: profile.lat === null ? null : toNumber(profile.lat),
       lng: profile.lng === null ? null : toNumber(profile.lng),
-      language: profile.language,
     };
   }
 

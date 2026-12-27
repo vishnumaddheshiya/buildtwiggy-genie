@@ -384,25 +384,6 @@ export class OrderService {
     return dto;
   }
 
-  /**
-   * Bonus 2: Real preference memory backed by actual historical orders (never fabricated).
-   */
-  async getUsualOrder(userId: string, restaurantQuery?: string): Promise<OrderDTO | null> {
-    const orders = await this.db.order.findMany({
-      where: {
-        userId,
-        status: { not: 'CANCELLED' },
-        ...(restaurantQuery
-          ? { restaurant: { name: { contains: restaurantQuery.trim(), mode: 'insensitive' } } }
-          : {}),
-      },
-      include: { restaurant: true, items: true },
-      orderBy: { createdAt: 'desc' },
-      take: 1,
-    });
-    return orders[0] ? this.mapOrder(orders[0]) : null;
-  }
-
   mapOrder(order: {
     id: string;
     status: string;
