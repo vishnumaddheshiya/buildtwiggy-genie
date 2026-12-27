@@ -80,6 +80,11 @@ export default function App() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showCartDrawer, setShowCartDrawer] = useState(false);
+  const [initialGroupCode, setInitialGroupCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const code = new URLSearchParams(window.location.search).get('group');
+    return code ? code.trim().toUpperCase() : null;
+  });
   const [suggestionHint, setSuggestionHint] = useState<string | null>(null);
 
   const scrollEndRef = useRef<HTMLDivElement>(null);
@@ -121,8 +126,12 @@ export default function App() {
 
   useEffect(() => {
     if (!token) return;
-    refreshWorkspace().catch(() => handleLogout());
-  }, [token, refreshWorkspace, handleLogout]);
+    refreshWorkspace()
+      .then(() => {
+        if (initialGroupCode) setShowGroupModal(true);
+      })
+      .catch(() => handleLogout());
+  }, [token, refreshWorkspace, handleLogout, initialGroupCode]);
 
   // Live SSE order status updates pushed directly into chat & order list
   useEffect(() => {
@@ -798,7 +807,14 @@ export default function App() {
         <GroupOrderModal
           restaurantId={cart?.restaurant?.id || null}
           restaurantName={cart?.restaurant?.name || null}
-          onClose={() => setShowGroupModal(false)}
+          initialShareCode={initialGroupCode}
+          onClose={() => {
+            setShowGroupModal(false);
+            setInitialGroupCode(null);
+            if (window.location.search.includes('group=')) {
+              window.history.replaceState({}, '', window.location.pathname);
+            }
+          }}
         />
       )}
     </div>

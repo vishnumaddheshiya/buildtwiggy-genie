@@ -35,10 +35,12 @@ interface EvalItemResult {
 
 async function main() {
   const useInMemory = process.argv.includes('--in-memory');
+  const limitArg = process.argv.find((a) => a.startsWith('--limit='));
+  const intentLimit = limitArg ? Math.max(1, Math.min(40, Number(limitArg.split('=')[1]))) : 30;
   const db = useInMemory ? createInMemoryPrisma(true) : prisma;
   const dataDir = path.resolve(process.cwd(), 'data');
   const intentsRaw = JSON.parse(fs.readFileSync(path.join(dataDir, 'intents.json'), 'utf8')) as unknown[];
-  const intents = intentsRaw.slice(0, 30).map((i) => RawIntentSchema.parse(i));
+  const intents = intentsRaw.slice(0, intentLimit).map((i) => RawIntentSchema.parse(i));
 
   const authService = new AuthService(db);
   const agentService = new GenieAgentService(db);
@@ -278,8 +280,8 @@ async function main() {
   const avgToolCalls = intentResults.reduce((s, r) => s + r.toolCalls, 0) / Math.max(1, intentResults.length);
   const avgLatencyMs = results.reduce((s, r) => s + r.latencyMs, 0) / Math.max(1, results.length);
   const totalTokens = results.reduce((s, r) => s + r.tokenUsage, 0);
-  // Estimated Gemini Flash blended cost ($0.15 / 1M tokens)
-  const estimatedCostUsd = Number(((totalTokens / 1_000_000) * 0.15).toFixed(6));
+  // Estimated blended cost ($3/1M input + $15/1M output ~ $6/1M blended for Claude Sonnet)
+  const estimatedCostUsd = Number(((totalTokens / 1_000_000) * 6.0).toFixed(6));
 
   const summary = {
     generated_at: new Date().toISOString(),

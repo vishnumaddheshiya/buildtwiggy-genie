@@ -144,6 +144,12 @@ export const api = {
 
   getUsualOrder: () => apiFetch<{ order: OrderData | null }>('/api/orders/usual'),
 
+  getRestaurantMenu: (restaurantId: string, onlyCompatible = true) =>
+    apiFetch<{
+      restaurant: { id: string; name: string; city: string; is_open: boolean };
+      dishes: { id: string; name: string; price: number; veg_type: string; jain_friendly: boolean; allergens: string[] }[];
+    }>(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu?only_compatible=${onlyCompatible}`),
+
   createGroupOrder: (restaurant_id: string, title?: string) =>
     apiFetch<{ share_code: string; title: string; restaurant: { name: string } }>('/api/group-orders', {
       method: 'POST',
@@ -159,6 +165,19 @@ export const api = {
       restaurant: { id: string; name: string; city: string };
       items: { id: string; participant: string; dish_name: string; quantity: number; line_total: number }[];
     }>(`/api/group-orders/${encodeURIComponent(shareCode)}`),
+
+  addGroupOrderItem: (shareCode: string, dish_id: string, quantity = 1) =>
+    apiFetch<{
+      share_code: string;
+      title: string;
+      status: string;
+      subtotal: number;
+      restaurant: { id: string; name: string; city: string };
+      items: { id: string; participant: string; dish_name: string; quantity: number; line_total: number }[];
+    }>(`/api/group-orders/${encodeURIComponent(shareCode)}/items`, {
+      method: 'POST',
+      body: JSON.stringify({ dish_id, quantity }),
+    }),
 
   eventsUrl: (token: string) => `${API_BASE}/api/events?token=${encodeURIComponent(token)}`,
 
