@@ -64,7 +64,6 @@ export class ClaudeProvider implements LlmProvider {
     const body: Record<string, unknown> = {
       model: this.model,
       max_tokens: 1024,
-      temperature: 0.2,
       messages: formatted,
     };
     if (systemPrompt) {

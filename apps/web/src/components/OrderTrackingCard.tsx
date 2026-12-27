@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, MapPin, PackageCheck, XCircle } from 'lucide-react';
 import { OrderData } from '../types';
 import { Badge, Button } from './ui/primitives';
@@ -13,13 +13,40 @@ const LABELS: Record<string, string> = {
   CANCELLED: 'Cancelled',
 };
 
+function formatCountdown(remainingSec: number): string {
+  const m = Math.floor(remainingSec / 60);
+  const s = remainingSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export const OrderTrackingCard: React.FC<{
   order: OrderData;
   onCancel?: (orderId: string) => void;
 }> = ({ order, onCancel }) => {
   const isCancelled = order.status === 'CANCELLED';
   const activeIdx = STAGES.indexOf(order.status as (typeof STAGES)[number]);
-  const canCancel = order.status === 'PLACED' || order.status === 'ACCEPTED';
+  const deadlineMs = order.cancel_deadline_at
+    ? new Date(order.cancel_deadline_at).getTime()
+    : new Date(order.created_at).getTime() + 120000;
+
+  const [remainingSec, setRemainingSec] = useState(() =>
+    Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000))
+  );
+
+  useEffect(() => {
+    const update = () => {
+      setRemainingSec(Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000)));
+    };
+    update();
+    if (deadlineMs <= Date.now()) return;
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [deadlineMs]);
+
+  const canCancel =
+    (order.status === 'PLACED' || order.status === 'ACCEPTED') &&
+    remainingSec > 0 &&
+    order.can_cancel !== false;
 
   return (
     <div className="rounded-2xl border border-ink/10 bg-white p-4 shadow-card">
@@ -71,11 +98,17 @@ export const OrderTrackingCard: React.FC<{
       </div>
 
       {canCancel && onCancel && (
-        <div className="mt-2.5 flex justify-end">
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <span className="text-[11px] text-ink-subtle">
+            Cancel window: <strong className="font-mono text-ink">{formatCountdown(remainingSec)}</strong> left
+          </span>
           <Button variant="ghost" size="sm" onClick={() => onCancel(order.order_id)}>
             Cancel order
           </Button>
         </div>
+      )}
+      {!canCancel && !isCancelled && (order.status === 'PLACED' || order.status === 'ACCEPTED') && (
+        <p className="mt-2 text-[11px] text-ink-subtle">Cancellation window (2 min) has ended.</p>
       )}
       {order.status === 'DELIVERED' && (
         <p className="mt-2 flex items-center gap-1 text-xs font-medium text-emerald-700">

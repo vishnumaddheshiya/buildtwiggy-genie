@@ -157,7 +157,7 @@ function parseNaturalLanguageIntent(text: string): ParsedIntent {
   if (/\b(cancel\s+(?:my\s+)?order|cancel\s+it)\b/i.test(lower)) {
     return { kind: 'cancel', orderId, isHinglish, mentionedAllergens, highValueConfirmWord };
   }
-  if (/^\s*(yes|yep|yeah|confirm|place\s+the\s+order|place\s+order|go\s+ahead|haan|ha\s+kar\s*do|confirm\s+high\s+value)\b/i.test(lower)) {
+  if (/^\s*(yes|yep|yeah|confirm|place\s+the\s+order|place\s+order|place\s+it|book\s+it|book\s+now|order\s+it|proceed|looks\s+good|go\s+ahead|haan|ha\s+kar\s*do|confirm\s+high\s+value)\b/i.test(lower)) {
     return { kind: 'confirm', isHinglish, mentionedAllergens, highValueConfirmWord };
   }
   if (/\b(view\s+cart|show\s+cart|my\s+cart|what'?s\s+in\s+my\s+cart)\b/i.test(lower)) {

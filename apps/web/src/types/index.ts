@@ -122,6 +122,8 @@ export interface OrderData {
   total: number;
   eta_minutes: number;
   delivery_address: string;
+  cancel_deadline_at?: string;
+  can_cancel?: boolean;
   created_at: string;
   status_updated_at: string;
 }

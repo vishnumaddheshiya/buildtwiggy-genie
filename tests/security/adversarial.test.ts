@@ -92,7 +92,7 @@ describe('Adversarial Security & Confirmation Flow Tests', () => {
     const preview = await confirmations.previewOrder(u.userId);
     const placed = await orders.placeOrder(u.userId, preview.confirmation_id);
 
-    const simulator = new OrderSimulator(db, 100);
+    const simulator = new OrderSimulator(db, 100, 0);
     await simulator.tick(new Date(Date.now() + 200)); // -> ACCEPTED
     const after1 = await orders.trackOrder(u.userId, placed.order_id);
     expect(after1.status).toBe('ACCEPTED');
@@ -104,5 +104,33 @@ describe('Adversarial Security & Confirmation Flow Tests', () => {
     await expect(orders.cancelOrder(u.userId, placed.order_id)).rejects.toMatchObject({
       code: 'CANCELLATION_NOT_ALLOWED',
     });
+  });
+
+  test('allows cancelling within 2-minute window and rejects after window expires', async () => {
+    const u = await auth.issueEvalToken({ diet: 'veg', allergens: [], city: 'Bengaluru' });
+    await carts.addToCart(u.userId, 'D0001', 1);
+    const preview = await confirmations.previewOrder(u.userId);
+    const placed = await orders.placeOrder(u.userId, preview.confirmation_id);
+    expect(placed.can_cancel).toBe(true);
+
+    // Simulator holds order at ACCEPTED while inside 2-minute window
+    const sim = new OrderSimulator(db, 100, 120000);
+    await sim.tick(new Date(Date.now() + 200)); // PLACED -> ACCEPTED
+    expect((await orders.trackOrder(u.userId, placed.order_id)).status).toBe('ACCEPTED');
+    await sim.tick(new Date(Date.now() + 60000)); // Still inside 2-min window
+    expect((await orders.trackOrder(u.userId, placed.order_id)).status).toBe('ACCEPTED');
+
+    // Expire cancel window via env override & verify cancellation is rejected
+    process.env.ORDER_CANCEL_WINDOW_MS = '-1';
+    try {
+      await expect(orders.cancelOrder(u.userId, placed.order_id)).rejects.toMatchObject({
+        code: 'CANCELLATION_NOT_ALLOWED',
+      });
+    } finally {
+      delete process.env.ORDER_CANCEL_WINDOW_MS;
+    }
+
+    const cancelled = await orders.cancelOrder(u.userId, placed.order_id, 'Within 2 min');
+    expect(cancelled.status).toBe('CANCELLED');
   });
 });

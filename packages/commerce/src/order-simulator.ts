@@ -10,7 +10,8 @@ export class OrderSimulator {
 
   constructor(
     private readonly db: PrismaClient,
-    private readonly stageIntervalMs = Number(process.env.ORDER_STAGE_INTERVAL_MS || 15000)
+    private readonly stageIntervalMs = Number(process.env.ORDER_STAGE_INTERVAL_MS || 15000),
+    private readonly cancelWindowMs = Number(process.env.ORDER_CANCEL_WINDOW_MS ?? 120000)
   ) {
     this.orderService = new OrderService(db);
   }
@@ -50,6 +51,14 @@ export class OrderSimulator {
         const idx = ORDER_LIFECYCLE.indexOf(order.status as OrderStatus);
         if (idx === -1 || idx >= ORDER_LIFECYCLE.length - 1) continue;
         const nextStatus = ORDER_LIFECYCLE[idx + 1];
+
+        // Keep order cancellable (PLACED / ACCEPTED) until the 2-minute cancel window passes
+        if (
+          order.status === 'ACCEPTED' &&
+          now.getTime() < order.createdAt.getTime() + this.cancelWindowMs
+        ) {
+          continue;
+        }
 
         const result = await this.db.order.updateMany({
           where: { id: order.id, status: order.status },

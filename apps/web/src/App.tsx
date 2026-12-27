@@ -10,9 +10,11 @@ import {
   Send,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthModal';
 import { DishCard, RestaurantChip } from './components/DishCard';
@@ -77,10 +79,23 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
+  const [showCartDrawer, setShowCartDrawer] = useState(false);
   const [suggestionHint, setSuggestionHint] = useState<string | null>(null);
 
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const voice = useVoice();
+
+  const handleLogout = useCallback(() => {
+    setStoredToken(null);
+    setToken(null);
+    setProfile(null);
+    setConversationId(undefined);
+    setMessages([]);
+    setCart(null);
+    setPreview(null);
+    setOrders([]);
+    setShowCartDrawer(false);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -106,12 +121,8 @@ export default function App() {
 
   useEffect(() => {
     if (!token) return;
-    refreshWorkspace().catch(() => {
-      setStoredToken(null);
-      setToken(null);
-      setProfile(null);
-    });
-  }, [token, refreshWorkspace]);
+    refreshWorkspace().catch(() => handleLogout());
+  }, [token, refreshWorkspace, handleLogout]);
 
   // Live SSE order status updates pushed directly into chat & order list
   useEffect(() => {
@@ -279,6 +290,7 @@ export default function App() {
     try {
       const placed = await api.placeOrder(confirmationId, confirmHighValue);
       setPreview(null);
+      setShowCartDrawer(false);
       setOrders((prev) => [placed, ...prev]);
       const freshCart = await api.getCart();
       setCart(freshCart);
@@ -493,18 +505,8 @@ export default function App() {
             <Button variant="ghost" size="sm" className="flex-1 justify-start" onClick={() => setShowProfileModal(true)}>
               <Settings className="h-3.5 w-3.5" /> Profile
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Sign out"
-              onClick={() => {
-                setStoredToken(null);
-                setToken(null);
-                setProfile(null);
-                setMessages([]);
-              }}
-            >
-              <LogOut className="h-3.5 w-3.5" />
+            <Button variant="ghost" size="sm" onClick={handleLogout}>
+              <LogOut className="h-3.5 w-3.5" /> Logout
             </Button>
           </div>
         </div>
@@ -512,15 +514,15 @@ export default function App() {
 
       {/* CENTER CHAT */}
       <main className="flex h-full min-h-0 flex-col bg-canvas">
-        <header className="flex items-center justify-between border-b border-ink/10 bg-white/80 px-5 py-3 backdrop-blur">
-          <div className="flex items-center gap-2">
-            <span className="font-display text-sm font-bold text-ink lg:hidden">BuildTwiggy Genie</span>
-            <Badge variant="brand">MCP Streamable HTTP • /mcp</Badge>
+        <header className="flex items-center justify-between gap-2 border-b border-ink/10 bg-white/80 px-4 py-3 backdrop-blur sm:px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-display text-sm font-bold text-ink lg:hidden">BuildTwiggy Genie</span>
+            <Badge variant="brand" className="hidden sm:inline-flex">MCP Streamable HTTP • /mcp</Badge>
             <span className="hidden text-xs text-ink-subtle sm:inline">
               {profile.city} • {profile.diet}
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => voice.setTtsEnabled((v) => !v)}
@@ -533,12 +535,24 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setShowCartDrawer(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-ink/15 bg-white px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-canvas lg:hidden"
+            >
+              <ShoppingBag className="h-3.5 w-3.5 text-brand" />
+              <span>{cart?.item_count ?? 0}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowProfileModal(true)}
               className="rounded-lg p-1.5 text-ink-muted hover:bg-canvas lg:hidden"
               aria-label="Edit profile"
             >
               <Settings className="h-4 w-4" />
             </button>
+            <Button variant="outline" size="sm" onClick={handleLogout} title="Logout">
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Logout</span>
+            </Button>
           </div>
         </header>
 
@@ -614,6 +628,24 @@ export default function App() {
                         </div>
                       )}
                       {renderBoldText(m.content || (streaming ? 'Thinking…' : ''))}
+
+                      {m.role === 'assistant' &&
+                        preview &&
+                        m.preview?.confirmation_id === preview.confirmation_id &&
+                        !preview.requires_high_value_confirmation && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              disabled={cartBusy}
+                              onClick={() => void handlePlaceOrder(preview.confirmation_id, false)}
+                            >
+                              Yes, confirm &amp; place order • ₹{preview.total.toFixed(2)}
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => setShowCartDrawer(true)}>
+                              View Cart
+                            </Button>
+                          </div>
+                        )}
                     </div>
 
                     {m.role === 'assistant' && m.restaurants && m.restaurants.length > 0 && (
@@ -675,7 +707,7 @@ export default function App() {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder='Ask Genie… e.g. "Spicy veg under ₹300" or "Mera usual order kar do"'
+              placeholder='Ask Genie… e.g. "Spicy veg under ₹300" or "Yes, confirm"'
               className="flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-ink-subtle"
               disabled={streaming}
             />
@@ -686,7 +718,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* RIGHT LIVE CART */}
+      {/* RIGHT LIVE CART (Desktop) */}
       <div className="hidden h-full lg:block">
         <LiveCart
           cart={cart}
@@ -705,6 +737,38 @@ export default function App() {
           onOpenGroupOrder={() => setShowGroupModal(true)}
         />
       </div>
+
+      {/* MOBILE/TABLET CART DRAWER */}
+      {showCartDrawer && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-sm lg:hidden">
+          <div className="relative h-full w-full max-w-sm bg-white shadow-elevated">
+            <button
+              type="button"
+              onClick={() => setShowCartDrawer(false)}
+              aria-label="Close cart"
+              className="absolute right-3 top-3 z-10 rounded-lg p-1.5 text-ink-muted hover:bg-canvas"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <LiveCart
+              cart={cart}
+              preview={preview}
+              busy={cartBusy}
+              onUpdateQty={(id, q) => void handleUpdateQty(id, q)}
+              onRemove={(id) => void handleRemove(id)}
+              onClear={() => {
+                void api.clearCart().then((c) => {
+                  setCart(c);
+                  setPreview(null);
+                });
+              }}
+              onPreview={() => void handlePreview()}
+              onConfirmPlace={(cid, hv) => void handlePlaceOrder(cid, hv)}
+              onOpenGroupOrder={() => setShowGroupModal(true)}
+            />
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div

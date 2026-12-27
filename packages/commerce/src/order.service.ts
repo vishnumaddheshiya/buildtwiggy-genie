@@ -46,10 +46,14 @@ export interface OrderDTO {
   delivery_address: string;
   delivery_city: string;
   estimated_delivery_at: string;
+  cancel_deadline_at: string;
+  can_cancel: boolean;
   cancel_reason: string | null;
   created_at: string;
   status_updated_at: string;
 }
+
+export const ORDER_CANCEL_WINDOW_MS = Number(process.env.ORDER_CANCEL_WINDOW_MS ?? 120000);
 
 export class OrderService {
   constructor(private readonly db: PrismaClient) {}
@@ -356,6 +360,17 @@ export class OrderService {
       );
     }
 
+    const cancelWindowMs = Number(process.env.ORDER_CANCEL_WINDOW_MS ?? 120000);
+    const deadlineMs = order.createdAt.getTime() + cancelWindowMs;
+    if (Date.now() > deadlineMs) {
+      throw new CommerceError(
+        'CANCELLATION_NOT_ALLOWED',
+        'The 2-minute cancellation window for this order has expired.',
+        409,
+        { cancel_deadline_at: new Date(deadlineMs).toISOString() }
+      );
+    }
+
     const updated = await this.db.order.update({
       where: { id: order.id },
       data: {
@@ -422,6 +437,11 @@ export class OrderService {
       lineTotal: unknown;
     }[];
   }): OrderDTO {
+    const cancelWindowMs = Number(process.env.ORDER_CANCEL_WINDOW_MS ?? 120000);
+    const cancelDeadlineMs = order.createdAt.getTime() + cancelWindowMs;
+    const canCancel =
+      CANCELLABLE_ORDER_STATUSES.has(order.status as OrderStatus) && Date.now() <= cancelDeadlineMs;
+
     return {
       order_id: order.id,
       status: order.status as OrderStatus,
@@ -450,6 +470,8 @@ export class OrderService {
       delivery_address: order.deliveryAddress,
       delivery_city: order.deliveryCity,
       estimated_delivery_at: order.estimatedDeliveryAt.toISOString(),
+      cancel_deadline_at: new Date(cancelDeadlineMs).toISOString(),
+      can_cancel: canCancel,
       cancel_reason: order.cancelReason,
       created_at: order.createdAt.toISOString(),
       status_updated_at: order.statusUpdatedAt.toISOString(),
