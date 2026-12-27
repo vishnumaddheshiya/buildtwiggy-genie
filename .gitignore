@@ -34,8 +34,21 @@ tmp/
 .vercel/
 .prisma/
 
-# OS & editor files
+# macOS & OS files
 .DS_Store
+.DS_Store?
+._*
+.AppleDouble
+.LSOverride
+.Spotlight-V100
+.Trashes
+.fseventsd
+.DocumentRevisions-V100
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+Icon?
 Thumbs.db
+
+# Editor files
 .vscode/
 .idea/
