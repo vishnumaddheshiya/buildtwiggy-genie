@@ -10,6 +10,18 @@ See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the system diagram, confirmation 
 
 ---
 
+## Screenshots
+
+| Welcome & Active Guardrails | Order Preview & Verified Live Cart |
+|---|---|
+| ![BuildTwiggy Genie Welcome Screen](./docs/screenshots/01-welcome.jpg) | ![Order Preview with Styled Table and Live Cart](./docs/screenshots/02-order-preview.jpg) |
+
+| Live Tracking & 2-Min Cancel Window | Order History Drawer |
+|---|---|
+| ![Order Placed with MCP Tool Steps and Cancel Countdown](./docs/screenshots/03-live-tracking.jpg) | ![Order History Drawer with Delivered Progress Bars](./docs/screenshots/04-order-history.jpg) |
+
+---
+
 ## Mandatory Contract
 
 ### Test Token (`POST /api/eval/token`)
